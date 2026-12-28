@@ -698,14 +698,6 @@ private fun BackupManagementCard(viewModel: SettingsViewModel) {
 
             Spacer(Modifier.height(16.dp))
 
-            // 自动备份开关（保留但功能简化）
-            SwitchSetting(
-                title = "自动备份",
-                subtitle = "应用关闭时自动备份",
-                checked = settings.isAutoBackup,
-                onCheckedChange = { viewModel.updateAutoBackup(it) }
-            )
-
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
             // 备份路径信息
@@ -1071,16 +1063,6 @@ private fun BackupManagementCard(viewModel: SettingsViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetBackupPath()
-                        showPathDialog = false
-                    }
-                ) {
-                    Text("重置路径")
-                }
-            },
-            dismissButton = {
                 TextButton(onClick = { showPathDialog = false }) {
                     Text("关闭")
                 }

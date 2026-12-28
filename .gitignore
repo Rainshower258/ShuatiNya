@@ -41,3 +41,7 @@ captures/
 *.bak
 *.db-shm
 *.db-wal
+
+.kotlin/
+*.p12
+*.apk.idsig

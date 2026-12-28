@@ -41,7 +41,7 @@ fun DeckListScreen(navController: NavController) {
     }
 
     val viewModel: DeckListViewModel = viewModel(
-        factory = remember { ViewModelFactory(application, deckRepository) }
+        factory = remember { ViewModelFactory(deckRepository) }
     )
     val decks by viewModel.decks.collectAsState()
     var showDialog by remember { mutableStateOf(false) }

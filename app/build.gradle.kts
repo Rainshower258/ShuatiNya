@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.english"
+        applicationId = "io.github.rainshower258.shuatinya.classic"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
