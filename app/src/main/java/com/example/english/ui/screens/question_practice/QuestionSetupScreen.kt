@@ -1,12 +1,17 @@
 package com.example.english.ui.screens.question_practice
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
@@ -45,202 +49,90 @@ fun QuestionSetupScreen(
 
     val deck by viewModel.deck.collectAsState()
     val questionCount by viewModel.questionCount.collectAsState()
-    var selectedCount by remember { mutableIntStateOf(10) }
-    var customCount by remember { mutableStateOf("") }
-    var useCustomCount by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    var choice by rememberSaveable(deckId) { mutableIntStateOf(10) }
+    var custom by rememberSaveable(deckId) { mutableStateOf("") }
+    val takingAll = choice == 0 || choice >= questionCount
+    val count = practiceCount(choice, custom, questionCount)
+    val valid = count > 0
+    LaunchedEffect(deckId) { viewModel.loadDeck(deckId) }
 
-    val countOptions = listOf(5, 10, 15, 20, 25, 30)
-
-    val scrollState = rememberScrollState()
-
-    LaunchedEffect(deckId) {
-        viewModel.loadDeck(deckId)
-    }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("开始刷题") },
-                navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                }
-            )
+    PracticeLayout("开始刷题", { navController.navigateUp() }, deckId, buttons = {
+        PracticeAction(if (questionCount == 0) "暂无题目" else if (valid) "开始刷题  ·  ${count} 题" else "开始刷题", valid) {
+            focus.clearFocus()
+            navController.navigate("question_practice/$deckId/$count") { launchSingleTop = true }
         }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(scrollState)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // 题库信息
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = deck?.name ?: "加载中...",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "总题目数: $questionCount",
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (!deck?.description.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = deck!!.description,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+    }) {
+        Surface(color = colors.primaryContainer, shape = tileShape) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(deck?.name ?: "正在读取题库…", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("共 $questionCount 道题", style = MaterialTheme.typography.bodyLarge)
                 }
+                ReadingCat()
             }
-
-            // 刷题数量选择
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = "今日刷题数量",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Column(
-                        modifier = Modifier.selectableGroup()
-                    ) {
-                        countOptions.forEach { count ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .selectable(
-                                        selected = (!useCustomCount && selectedCount == count),
-                                        onClick = {
-                                            selectedCount = count
-                                            useCustomCount = false
-                                        },
-                                        role = Role.RadioButton
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically
+        }
+        deck?.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = colors.onSurfaceVariant) }
+        if (questionCount == 0) {
+            Text("请先在题库中导入题目。")
+        } else {
+            Text("今日刷题数量", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val choices = listOf(5, 10, 15, 20, 25, 30).filter { it < questionCount } + 0
+                for (row in choices.chunked(3)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (n in row) {
+                            val active = if (takingAll) n == 0 else n == choice
+                            Surface(
+                                modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                                shape = tileShape,
+                                color = if (active) colors.primary else colors.surface,
+                                border = if (active) null else BorderStroke(1.dp, colors.outlineVariant)
                             ) {
-                                RadioButton(
-                                    selected = (!useCustomCount && selectedCount == count),
-                                    onClick = null
-                                )
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Text(
-                                    text = "$count 道题",
-                                    fontSize = 16.sp
-                                )
+                                Box(Modifier.selectable(active, role = Role.RadioButton, onClick = {
+                                    focus.clearFocus()
+                                    custom = ""
+                                    choice = n
+                                }).padding(10.dp), contentAlignment = Alignment.Center) {
+                                    Text(if (n == 0) "全部" else "$n 题", textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
-
-                        // 自定义数量选项
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .selectable(
-                                    selected = useCustomCount,
-                                    onClick = { useCustomCount = true },
-                                    role = Role.RadioButton
-                                ),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = useCustomCount,
-                                onClick = null
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Text(
-                                text = "自定义：",
-                                fontSize = 16.sp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            OutlinedTextField(
-                                value = customCount,
-                                onValueChange = {
-                                    if (it.isEmpty() || it.all { char -> char.isDigit() }) {
-                                        customCount = it
-                                        useCustomCount = true
-                                    }
-                                },
-                                modifier = Modifier
-                                    .width(100.dp),
-                                placeholder = { Text("输入数量") },
-                                singleLine = true
-                            )
+                    }
+                }
+                OutlinedTextField(
+                    value = custom,
+                    onValueChange = { value ->
+                        if (value.length <= 9 && value.all { it in '0'..'9' }) {
+                            custom = value
+                            choice = -1
                         }
-                    }
-                }
-            }
-
-            // 刷题模式说明
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    label = { Text("自定义") }, placeholder = { Text("1 至 $questionCount") },
+                    suffix = { Text("题") }, singleLine = true,
+                    isError = choice == -1 && custom.isNotEmpty() && !valid,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) choice = -1 },
+                    shape = tileShape,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() })
                 )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        text = "刷题说明",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "• 支持单选题、多选题和判断题\n" +
-                               "• 优先复习错题和需要巩固的题目\n" +
-                               "• 系统自动记录答题统计",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                if (choice == -1 && !valid) Text("请输入 1 至 $questionCount 的整数", color = colors.error)
             }
-
-
-            // 开始刷题按钮
-            Button(
-                onClick = {
-                    val finalCount = if (useCustomCount) {
-                        customCount.toIntOrNull() ?: 10
-                    } else {
-                        selectedCount
-                    }
-                    navController.navigate("question_practice/$deckId/$finalCount")
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                enabled = questionCount > 0 && (!useCustomCount || customCount.isNotEmpty())
-            ) {
-                Text(
-                    text = if (questionCount > 0) "开始刷题" else "该题库暂无题目",
-                    fontSize = 18.sp
-                )
-            }
+            Text("优先练习到期的复习题，其余随机抽取。提交后自动记录答题结果。",
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
 
+// 0 means the entire deck, -1 selects the numeric input.
+internal fun practiceCount(choice: Int, custom: String, available: Int): Int {
+    val requested = when (choice) {
+        -1 -> custom.toIntOrNull() ?: return 0
+        0 -> available
+        else -> minOf(choice, available)
+    }
+    return if (requested in 1..available) requested else 0
+}

@@ -1,5 +1,6 @@
 package com.example.english.ui.viewmodel
 
+import com.example.english.data.preferences.Appearance
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -126,13 +127,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 16f)
 
     val backgroundColor: StateFlow<Long> = repository.backgroundColor
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0xFFFFFFFF)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Appearance.NIGHT)
 
     val primaryColor: StateFlow<Long> = repository.primaryColor
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0xFF6200EE)
 
     val themeMode: StateFlow<String> = repository.themeMode
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "LIGHT")
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Appearance.DEFAULT_MODE)
 
     // 学习提醒相关状态
     val studyReminderEnabled: StateFlow<Boolean> = repository.studyReminderEnabled

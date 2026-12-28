@@ -1,5 +1,6 @@
 package com.example.english.data.local.entity
 
+import com.example.english.data.preferences.Appearance
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -8,9 +9,9 @@ data class SettingsEntity(
     @PrimaryKey
     val id: Int = 1,  // 单例设置
     val fontSize: Float = 16f,         // 字体大小（sp）
-    val backgroundColor: Long = 0xFFFFFFFF,  // 背景颜色（ARGB）
+    val backgroundColor: Long = Appearance.NIGHT,  // 背景颜色（ARGB）
     val primaryColor: Long = 0xFF6200EE,     // 主题色
-    val themeMode: String = "LIGHT",    // LIGHT, DARK
+    val themeMode: String = Appearance.DEFAULT_MODE,    // LIGHT, DARK
     val isAutoBackup: Boolean = false,  // 自动备份（预留）
     val backupPath: String = "",        // 备份路径（预留）
 

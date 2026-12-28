@@ -19,6 +19,9 @@ class SettingsPreferences(private val context: Context) {
 
     companion object {
         val FONT_SIZE = floatPreferencesKey("font_size")
+        private val night = longPreferencesKey("night_background")
+        private val day = longPreferencesKey("day_background")
+        private fun colorKey(mode: String) = if (mode == "LIGHT") day else night
         val BG_COLOR = longPreferencesKey("background_color")
         val PRIMARY_COLOR = longPreferencesKey("primary_color")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -38,7 +41,8 @@ class SettingsPreferences(private val context: Context) {
 
     val backgroundColorFlow: Flow<Long> = context.dataStore.data
         .map { preferences ->
-            preferences[BG_COLOR] ?: 0xFFFFFFFF
+            val mode = preferences[THEME_MODE] ?: Appearance.DEFAULT_MODE
+            Appearance.background(mode, preferences[colorKey(mode)], preferences[BG_COLOR])
         }
 
     val primaryColorFlow: Flow<Long> = context.dataStore.data
@@ -48,7 +52,7 @@ class SettingsPreferences(private val context: Context) {
 
     val themeModeFlow: Flow<String> = context.dataStore.data
         .map { preferences ->
-            preferences[THEME_MODE] ?: "LIGHT"
+            preferences[THEME_MODE] ?: Appearance.DEFAULT_MODE
         }
 
     // 学习提醒相关 Flow
@@ -75,7 +79,7 @@ class SettingsPreferences(private val context: Context) {
 
     suspend fun updateBackgroundColor(color: Long) {
         context.dataStore.edit { preferences ->
-            preferences[BG_COLOR] = color
+            preferences[colorKey(preferences[THEME_MODE] ?: Appearance.DEFAULT_MODE)] = color
         }
     }
 

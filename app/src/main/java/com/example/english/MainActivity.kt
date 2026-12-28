@@ -1,5 +1,6 @@
 package com.example.english
 
+import com.example.english.data.preferences.Appearance
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
@@ -73,13 +74,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel()
             val fontSize by settingsViewModel.fontSize.collectAsState(initial = 16f)
-            val backgroundColor by settingsViewModel.backgroundColor.collectAsState(initial = 0xFFFFFFFF)
-            val themeMode by settingsViewModel.themeMode.collectAsState(initial = "LIGHT")
+            val backgroundColor by settingsViewModel.backgroundColor.collectAsState(initial = Appearance.NIGHT)
+            val themeMode by settingsViewModel.themeMode.collectAsState(initial = Appearance.DEFAULT_MODE)
 
             EnglishTheme(
                 themeMode = themeMode,
                 fontSize = fontSize,
-                backgroundColor = Color(backgroundColor)
+                backgroundColor = Color(backgroundColor.toInt())
             ) {
                 AppNavigation()
             }

@@ -62,7 +62,7 @@ class QuestionPracticeService(
             val reviewQuestionIds = reviewQuestions.map { it.id }.toSet()
 
             // 获取更多候选题目以确保去重后仍有足够数量
-            val allRandomQuestions = questionDao.getRandomQuestionsFromDeck(deckId, additionalCount * 2)
+            val allRandomQuestions = questionDao.getRandomQuestionsFromDeck(deckId, count)
             val randomQuestions = allRandomQuestions
                 .filter { it.id !in reviewQuestionIds }  // 去重：排除已在复习列表中的题目
                 .take(additionalCount)
@@ -87,10 +87,9 @@ class QuestionPracticeService(
                 userAnswer = userAnswer,
                 isCompleted = true
             )
-            _currentQuestions.value = currentList
-
             // 更新数据库中的题目统计
             updateQuestionStats(questionId, isCorrect)
+            _currentQuestions.value = currentList
 
             return isCorrect
         }

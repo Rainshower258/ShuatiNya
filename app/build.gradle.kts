@@ -18,15 +18,10 @@ android {
         applicationId = "io.github.rainshower258.shuatinya.classic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.SUN6"  // 🥚 Easter Egg: 版本号包含创作者标识
+        versionCode = 2
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // 🥚 Easter Egg: 自定义构建字段
-        buildConfigField("String", "CREATOR_NAME", "\"sun6\"")
-        buildConfigField("String", "CREATOR_GITHUB", "\"Rainshower258\"")
-        buildConfigField("long", "BUILD_TIMESTAMP", "${System.currentTimeMillis()}L")
     }
 
     buildTypes {

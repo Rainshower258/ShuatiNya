@@ -99,7 +99,7 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = themeMode == "LIGHT",
                                 onClick = { viewModel.updateThemeMode("LIGHT") },
-                                label = { Text("☀️ 浅色") },
+                                label = { Text("浅色") },
                                 leadingIcon = if (themeMode == "LIGHT") {
                                     { Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp)) }
                                 } else null,
@@ -109,7 +109,7 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = themeMode == "DARK",
                                 onClick = { viewModel.updateThemeMode("DARK") },
-                                label = { Text("🌙 深色") },
+                                label = { Text("深色") },
                                 leadingIcon = if (themeMode == "DARK") {
                                     { Icon(Icons.Default.Check, null, modifier = Modifier.size(18.dp)) }
                                 } else null,
@@ -182,7 +182,7 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.bodyLarge
                                 )
                                 Text(
-                                    text = "自定义应用背景颜色",
+                                    text = "深浅主题分别保存，可随时恢复预设",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -192,7 +192,7 @@ fun SettingsScreen(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
                         ColorPicker(
-                            currentColor = Color(backgroundColor),
+                            currentColor = Color(backgroundColor.toInt()),
                             onColorSelected = { color ->
                                 viewModel.updateBackgroundColor(color.toArgb().toLong())
                             }
@@ -269,7 +269,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            text = "版本 1.0.0",
+                            text = "版本 ${com.example.english.BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

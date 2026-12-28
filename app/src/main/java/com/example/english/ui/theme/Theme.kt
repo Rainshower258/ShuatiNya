@@ -1,72 +1,71 @@
 package com.example.english.ui.theme
 
 import android.app.Activity
-import android.os.Build
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.example.english.data.preferences.Appearance
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+private val night = darkColorScheme(
+    background = Color(Appearance.NIGHT), onBackground = Color(0xFFE6EBF6),
+    surface = Color(0xFF222A39), onSurface = Color(0xFFE6EBF6),
+    surfaceContainerLowest = Color(0xFF121722), surfaceContainerLow = Color(0xFF1D2432),
+    surfaceContainer = Color(0xFF242D3E), surfaceContainerHigh = Color(0xFF2B3549),
+    surfaceContainerHighest = Color(0xFF303B50),
+    surfaceVariant = Color(0xFF323D52), onSurfaceVariant = Color(0xFFB2BFD4),
+    outline = Color(0xFF8795AC), outlineVariant = Color(0xFF46526A),
+    primary = Color(0xFFA6BFFF), onPrimary = Color(0xFF102958),
+    primaryContainer = Color(0xFF2C416C), onPrimaryContainer = Color(0xFFDCE7FF),
+    secondary = Color(0xFFBBC9EA), onSecondary = Color(0xFF192D4E),
+    secondaryContainer = Color(0xFF374665), onSecondaryContainer = Color(0xFFDFE8FF),
+    tertiary = Color(0xFF71D9BC), onTertiary = Color(0xFF062F29),
+    tertiaryContainer = Color(0xFF173F3D), onTertiaryContainer = Color(0xFFAAF1DC),
+    error = Color(0xFFFFA79F), errorContainer = Color(0xFF512D37), onErrorContainer = Color(0xFFFFDAD6)
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
+private val day = lightColorScheme(
+    background = Color(Appearance.DAY), onBackground = Color(0xFF172537),
+    surface = Color(0xFFE7EBF1), onSurface = Color(0xFF172537),
+    surfaceContainerLowest = Color(0xFFEDF0F6), surfaceContainerLow = Color(0xFFE5EAF1),
+    surfaceContainer = Color(0xFFDEE4EE), surfaceContainerHigh = Color(0xFFDAE1ED),
+    surfaceContainerHighest = Color(0xFFE5EAF1),
+    surfaceVariant = Color(0xFFC4CFDF), onSurfaceVariant = Color(0xFF46556B),
+    outline = Color(0xFF62718A), outlineVariant = Color(0xFFA3B0C4),
+    primary = Color(0xFF294F99), onPrimary = Color(0xFFF6F8FF),
+    primaryContainer = Color(0xFFBCCFF6), onPrimaryContainer = Color(0xFF123568),
+    secondary = Color(0xFF415678), onSecondary = Color(0xFFF2F5FF),
+    secondaryContainer = Color(0xFFCAD6EA), onSecondaryContainer = Color(0xFF193653),
+    tertiary = Color(0xFF006653), onTertiary = Color(0xFFF2FFFA),
+    tertiaryContainer = Color(0xFFB8E3D8), onTertiaryContainer = Color(0xFF004737),
+    error = Color(0xFFA12A32), errorContainer = Color(0xFFF5D0D0), onErrorContainer = Color(0xFF721722)
 )
 
 @Composable
 fun EnglishTheme(
-    themeMode: String = "LIGHT", // LIGHT 或 DARK
+    themeMode: String = Appearance.DEFAULT_MODE,
     fontSize: Float = 16f,
-    backgroundColor: Color = Color.White,
-    dynamicColor: Boolean = true,
+    backgroundColor: Color = Color.Unspecified,
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
-        "DARK" -> true
-        else -> false // 默认使用浅色主题
-    }
-
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
-    }.copy(
-        surface = backgroundColor,
-        background = backgroundColor
-    )
-
+    val dark = themeMode != "LIGHT"
+    val base = if (dark) night else day
+    val colorScheme = if (backgroundColor != Color.Unspecified &&
+        (if (dark) backgroundColor.luminance() <= 0.13f else backgroundColor.luminance() >= 0.34f)
+    ) base.copy(background = backgroundColor) else base
     val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            try {
-                val window = (view.context as? Activity)?.window
-                window?.let {
-                    WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars = !darkTheme
-                }
-            } catch (e: Exception) {
-                // 忽略状态栏设置错误
+    if (!view.isInEditMode) SideEffect {
+        (view.context as? Activity)?.let {
+            WindowCompat.getInsetsController(it.window, view).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
             }
         }
     }
