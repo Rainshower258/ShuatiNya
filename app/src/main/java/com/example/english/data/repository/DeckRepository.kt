@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.map
 class DeckRepository(
     private val deckDao: DeckDao,
     private val wordDao: WordDao,
-    private val questionDao: QuestionDao? = null
+    private val questionDao: QuestionDao? = null,
+    private val cleanup: DeckCleanup? = null
 ) {
 
     /**
@@ -76,16 +77,7 @@ class DeckRepository(
      * 彻底删除词库（硬删除）
      */
     suspend fun permanentlyDeleteDeck(deck: Deck) {
-        // 根据词库类型删除对应的内容
-        if (deck.deckType == DeckType.QUESTION) {
-            // 删除题库中的所有题目
-            questionDao?.deleteQuestionsByDeckId(deck.id)
-        } else {
-            // 删除词库中的所有单词
-            wordDao.deleteWordsByDeckId(deck.id)
-        }
-        // 删除词库本身
-        deckDao.deleteDeck(deck.toEntity())
+        if (cleanup != null) cleanup.delete(deck.toEntity()) else deckDao.purge(deck.toEntity())
     }
 
     /**

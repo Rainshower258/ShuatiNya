@@ -18,9 +18,9 @@ fun SliderSetting(
     value: Float,
     onValueChange: (Float) -> Unit,
     valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
     steps: Int = 0,
-    valueDisplay: (Float) -> String = { "%.1f".format(it) },
-    modifier: Modifier = Modifier
+    valueDisplay: (Float) -> String = { "%.1f".format(it) }
 ) {
     Column(modifier = modifier) {
         Row(

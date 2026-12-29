@@ -86,14 +86,19 @@ class WordRepository(
      * 更新单词
      */
     suspend fun updateWord(word: Word) {
-        wordDao.updateWord(word.toEntity())
+        val current = requireNotNull(wordDao.getWordById(word.id)) { "词条已删除" }
+        require(current.deckId == word.deckId && word.english.isNotBlank() && word.chinese.isNotBlank())
+        wordDao.updateWord(current.copy(
+            english = word.english.trim(), chinese = word.chinese.trim(), partOfSpeech = word.partOfSpeech.trim(),
+            phonetic = word.phonetic, wordType = word.wordType.name, phraseUsage = word.phraseUsage
+        ))
     }
 
     /**
      * 删除单词
      */
     suspend fun deleteWord(word: Word) {
-        wordDao.deleteWord(word.toEntity())
+        wordDao.deleteSelection(listOf(word.toEntity()))
     }
 
     /**
@@ -107,58 +112,14 @@ class WordRepository(
      * 导入文本格式的单词
      */
     suspend fun importWordsFromText(text: String, deckId: Long): ImportResult {
-        // 优先尝试标记格式解析（支持空行）
-        val markedWords = parseTextToWordsWithMarkers(text, deckId)
-        if (markedWords.isNotEmpty()) {
-            val (uniqueWords, duplicateCount) = deduplicateWords(markedWords, deckId)
-            return if (uniqueWords.isNotEmpty()) {
-                insertWords(uniqueWords)
-                ImportResult(
-                    successCount = uniqueWords.size,
-                    failureCount = 0,
-                    duplicateCount = duplicateCount
-                )
-            } else {
-                ImportResult(
-                    successCount = 0,
-                    failureCount = 0,
-                    duplicateCount = duplicateCount,
-                    errors = listOf("所有单词都已存在（重复）")
-                )
-            }
+        val words = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            parseTextToWordsWithMarkers(text, deckId).ifEmpty { parseTextToWords(text, deckId) }
         }
-
-        // 回退到原有格式解析（无标记）
-        val words = parseTextToWords(text, deckId)
-
-        if (words.isEmpty()) {
-            return ImportResult(0, 0, 0, listOf("没有找到有效的单词"))
-        }
-
-        // 去重处理：按英文+词性判断
-        val (uniqueWords, duplicateCount) = deduplicateWords(words, deckId)
-
-        return if (uniqueWords.isNotEmpty()) {
-            insertWords(uniqueWords)
-            ImportResult(
-                successCount = uniqueWords.size,
-                failureCount = 0,
-                duplicateCount = duplicateCount
-            )
-        } else {
-            ImportResult(
-                successCount = 0,
-                failureCount = 0,
-                duplicateCount = duplicateCount,
-                errors = listOf("所有单词都已存在（重复）")
-            )
-        }
+        if (words.isEmpty()) return ImportResult(0, 1, 0, listOf("没有找到有效的单词"))
+        val count = wordDao.importUnique(deckId, words.map { it.toEntity() })
+        return ImportResult(count, 0, words.size - count)
     }
 
-    /**
-     * 使用标记解析文本（支持空行）
-     * 标记格式：<W> 和 </W> 作为词条边界标记
-     */
     private fun parseTextToWordsWithMarkers(text: String, deckId: Long): List<Word> {
         val words = mutableListOf<Word>()
 
@@ -217,63 +178,14 @@ class WordRepository(
         return createWordFromData(data, deckId)
     }
 
-    /**
-     * 去重：按英文+词性判断是否重复
-     * 返回：(去重后的单词列表, 重复数量)
-     */
-    private suspend fun deduplicateWords(words: List<Word>, deckId: Long): Pair<List<Word>, Int> {
-        val uniqueWords = mutableListOf<Word>()
-        var duplicateCount = 0
-
-        for (word in words) {
-            // 检查数据库中是否已存在相同英文和词性的单词
-            val existingWord = wordDao.findDuplicateWord(deckId, word.english, word.partOfSpeech)
-
-            if (existingWord == null) {
-                // 不存在，添加到唯一列表
-                uniqueWords.add(word)
-            } else {
-                // 已存在，计数
-                duplicateCount++
-            }
-        }
-
-        return Pair(uniqueWords, duplicateCount)
-    }
-
-    /**
-     * 导入文件格式的单词
-     */
     suspend fun importWordsFromFile(file: File, deckId: Long): ImportResult {
-        val words = parseFileToWords(file, deckId)
-
-        if (words.isEmpty()) {
-            return ImportResult(0, 0, 0, listOf("文件中没有找到有效的单词"))
+        val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            require(file.length() <= 1_000_000 && file.extension.lowercase() in listOf("txt","csv","tsv"))
+            com.example.english.data.parser.LocalText.words(file.readText(), file.extension.lowercase())
         }
-
-        // 去重处理：按英文+词性判断
-        val (uniqueWords, duplicateCount) = deduplicateWords(words, deckId)
-
-        return if (uniqueWords.isNotEmpty()) {
-            insertWords(uniqueWords)
-            ImportResult(
-                successCount = uniqueWords.size,
-                failureCount = 0,
-                duplicateCount = duplicateCount
-            )
-        } else {
-            ImportResult(
-                successCount = 0,
-                failureCount = 0,
-                duplicateCount = duplicateCount,
-                errors = listOf("所有单词都已存在（重复）")
-            )
-        }
+        return importWordsFromText(text, deckId)
     }
 
-    /**
-     * 辅助方法：将文本解析为单词列表（支持短语）
-     */
     private fun parseTextToWords(text: String, deckId: Long): List<Word> {
         val words = mutableListOf<Word>()
         val lines = text.split("\n")
@@ -325,51 +237,6 @@ class WordRepository(
     /**
      * 辅助方法：将文件解析为单词列表
      */
-    private fun parseFileToWords(file: File, deckId: Long): List<Word> {
-        return when (file.extension.lowercase()) {
-            "txt" -> parseTextToWords(file.readText(), deckId)
-            "csv" -> parseCsvToWords(file, deckId)
-            "tsv" -> parseTsvToWords(file, deckId)
-            else -> emptyList()
-        }
-    }
-
-    private fun parseCsvToWords(file: File, deckId: Long): List<Word> {
-        val words = mutableListOf<Word>()
-        file.forEachLine { line ->
-            val parts = line.split(",").map { it.trim().removeSurrounding("\"") }
-            if (parts.size >= 4) {
-                val word = Word(
-                    english = parts[0],
-                    chinese = parts[1],
-                    partOfSpeech = parts[2],
-                    phonetic = parts[3],
-                    deckId = deckId
-                )
-                words.add(word)
-            }
-        }
-        return words
-    }
-
-    private fun parseTsvToWords(file: File, deckId: Long): List<Word> {
-        val words = mutableListOf<Word>()
-        file.forEachLine { line ->
-            val parts = line.split("\t").map { it.trim() }
-            if (parts.size >= 4) {
-                val word = Word(
-                    english = parts[0],
-                    chinese = parts[1],
-                    partOfSpeech = parts[2],
-                    phonetic = parts[3],
-                    deckId = deckId
-                )
-                words.add(word)
-            }
-        }
-        return words
-    }
-
     private fun createWordFromData(data: Map<String, String>, deckId: Long): Word? {
         val english = data["english"]
         val chinese = data["chinese"]
@@ -408,9 +275,7 @@ class WordRepository(
      * 删除多个单词
      */
     suspend fun deleteWords(words: List<Word>) {
-        words.forEach { word ->
-            wordDao.deleteWord(word.toEntity())
-        }
+        wordDao.deleteSelection(words.map { it.toEntity() })
     }
 }
 

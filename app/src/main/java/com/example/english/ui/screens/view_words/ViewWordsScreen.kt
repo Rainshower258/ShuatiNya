@@ -26,8 +26,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.english.EnglishApp
 import com.example.english.data.model.Word
 import com.example.english.data.model.WordType
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.WordRepository
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,19 +38,13 @@ fun ViewWordsScreen(
     val application = context.applicationContext as EnglishApp
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
-    val (wordRepository, deckRepository) = remember {
-        val database = application.database
-        Pair(
-            WordRepository(database.wordDao()),
-            DeckRepository(database.deckDao(), database.wordDao())
-        )
-    }
+    val wordRepository = application.services.words
+    val deckRepository = application.services.decks
 
     val viewModel: ViewWordsViewModel = viewModel(
         factory = remember { ViewWordsViewModelFactory(wordRepository, deckRepository) }
     )
     val uiState by viewModel.uiState.collectAsState()
-    var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var editingWord by remember { mutableStateOf<Word?>(null) }
 
@@ -60,8 +52,8 @@ fun ViewWordsScreen(
     val coroutineScope = rememberCoroutineScope()
 
     // 字母分组
-    val groupedWords = remember(uiState.filteredWords) {
-        uiState.filteredWords.groupBy {
+    val groupedWords = remember(uiState.visible) {
+        uiState.visible.groupBy {
             it.english.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
         }.toSortedMap()
     }
@@ -71,7 +63,7 @@ fun ViewWordsScreen(
     }
 
     LaunchedEffect(deckId) {
-        viewModel.loadWords(deckId)
+        viewModel.load(deckId)
     }
 
     // 显示消息
@@ -92,18 +84,18 @@ fun ViewWordsScreen(
                     }
                 },
                 actions = {
-                    if (uiState.selectedWords.isNotEmpty()) {
+                    if (uiState.selected.isNotEmpty()) {
                         Text(
-                            text = "已选 ${uiState.selectedWords.size}",
+                            text = "已选 ${uiState.selected.size}",
                             modifier = Modifier.padding(end = 8.dp)
                         )
-                        IconButton(onClick = { viewModel.selectAllWords() }) {
+                        IconButton(onClick = { viewModel.selectAll() }) {
                             Icon(Icons.Default.CheckCircle, "全选")
                         }
                         IconButton(onClick = { viewModel.clearSelection() }) {
                             Icon(Icons.Default.Clear, "取消选择")
                         }
-                        IconButton(onClick = { showDeleteDialog = true }) {
+                        IconButton(onClick = { viewModel.requestDelete() }) {
                             Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -162,7 +154,7 @@ fun ViewWordsScreen(
                     ) {
                         CircularProgressIndicator()
                     }
-                } else if (uiState.filteredWords.isEmpty()) {
+                } else if (uiState.visible.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
@@ -195,8 +187,8 @@ fun ViewWordsScreen(
                             items(words, key = { it.id }) { word ->
                                 WordItem(
                                     word = word,
-                                    isSelected = word.id in uiState.selectedWords,
-                                    onToggleSelection = { viewModel.toggleWordSelection(word.id) },
+                                    isSelected = word.id in uiState.selected,
+                                    onToggleSelection = { viewModel.toggle(word.id) },
                                     onEdit = {
                                         editingWord = word
                                         showEditDialog = true
@@ -235,23 +227,22 @@ fun ViewWordsScreen(
     }
 
     // 删除确认对话框
-    if (showDeleteDialog) {
+    if (uiState.pending.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { viewModel.cancelDelete() },
             title = { Text("确认删除") },
-            text = { Text("确定要删除选中的 ${uiState.selectedWords.size} 个单词吗？") },
+            text = { Text("确定要删除选中的 ${uiState.pending.size} 个单词吗？") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteSelectedWords()
-                        showDeleteDialog = false
+                        viewModel.confirmDelete()
                     }
                 ) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(onClick = { viewModel.cancelDelete() }) {
                     Text("取消")
                 }
             }
@@ -267,7 +258,7 @@ fun ViewWordsScreen(
                 editingWord = null
             },
             onConfirm = { updatedWord ->
-                viewModel.updateWord(updatedWord)
+                viewModel.edit(updatedWord)
                 showEditDialog = false
                 editingWord = null
             }

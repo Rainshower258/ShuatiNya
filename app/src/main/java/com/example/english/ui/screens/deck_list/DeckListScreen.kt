@@ -1,6 +1,5 @@
 package com.example.english.ui.screens.deck_list
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,8 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -22,23 +19,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.model.Deck
-import com.example.english.data.repository.DeckRepository
 import com.example.english.ui.ViewModelFactory
-import com.example.english.ui.viewmodel.SettingsViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeckListScreen(navController: NavController) {
     val application = navController.context.applicationContext as EnglishApp
 
-    // 使用 remember 缓存 Repository，避免重组时重复创建
-    val deckRepository = remember {
-        DeckRepository(
-            application.database.deckDao(),
-            application.database.wordDao(),
-            application.database.questionDao()
-        )
-    }
+    val deckRepository = application.services.decks
 
     val viewModel: DeckListViewModel = viewModel(
         factory = remember { ViewModelFactory(deckRepository) }
@@ -48,19 +36,7 @@ fun DeckListScreen(navController: NavController) {
     var showDeleteDialog by remember { mutableStateOf(false) }
     var deckToDelete by remember { mutableStateOf<Deck?>(null) }
 
-    // 🔒 应用锁定状态监听（从 SettingsViewModel）
-    val settingsViewModel: SettingsViewModel = viewModel()
-    val isAppLocked by settingsViewModel.isAppLocked.collectAsState()
-    val lockReason by settingsViewModel.lockReason.collectAsState()
-    val restoreProgress by settingsViewModel.restoreProgress.collectAsState()
-
-    // 🔒 拦截返回键（锁定时）
-    androidx.activity.compose.BackHandler(enabled = isAppLocked) {
-        // 锁定时不允许返回
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
+    Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("英语学习") },
@@ -160,7 +136,7 @@ fun DeckListScreen(navController: NavController) {
                 },
                 title = { Text("确认删除") },
                 text = {
-                    Text("确定要删除词库「${deckToDelete!!.name}」吗？\n\n此操作将删除词库及其中的所有单词/题目，且无法恢复。")
+                    Text("确定要删除词库「${deckToDelete!!.name}」吗？\n\n将删除词条、题目、历史作答、关联任务和草稿。已有备份仍会保留，需在设置中单独删除。")
                 },
                 confirmButton = {
                     TextButton(
@@ -187,75 +163,6 @@ fun DeckListScreen(navController: NavController) {
         }
     }
 
-        // 🔒 应用锁定遮罩（恢复备份期间）
-        if (isAppLocked) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures { }  // 拦截所有触摸事件
-                    },
-                color = Color.Black.copy(alpha = 0.7f)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(64.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 6.dp
-                    )
-
-                    Spacer(Modifier.height(32.dp))
-
-                    Text(
-                        text = lockReason,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    // 显示详细进度
-                    if (restoreProgress.totalCount > 0) {
-                        LinearProgressIndicator(
-                            progress = { restoreProgress.percentage / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth(0.8f)
-                                .height(8.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
-
-                        Spacer(Modifier.height(12.dp))
-
-                        Text(
-                            text = "${restoreProgress.percentage}%",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
-
-                        Text(
-                            text = restoreProgress.currentTable,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.8f)
-                        )
-
-                        Text(
-                            text = "${restoreProgress.currentCount}/${restoreProgress.totalCount}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

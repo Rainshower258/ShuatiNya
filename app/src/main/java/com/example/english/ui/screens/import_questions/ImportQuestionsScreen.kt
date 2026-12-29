@@ -1,14 +1,11 @@
 package com.example.english.ui.screens.import_questions
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
@@ -24,8 +21,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.parser.QuestionParser
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.QuestionRepository
 import com.example.english.util.ClipboardHelper
 import kotlinx.coroutines.launch
 
@@ -39,13 +34,8 @@ fun ImportQuestionsScreen(
     val application = context.applicationContext as EnglishApp
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
-    val (deckRepository, questionRepository) = remember {
-        val database = application.database
-        Pair(
-            DeckRepository(database.deckDao(), database.wordDao()),
-            QuestionRepository(database.questionDao())
-        )
-    }
+    val deckRepository = application.services.decks
+    val questionRepository = application.services.questions
 
     val viewModel: ImportQuestionsViewModel = viewModel(
         factory = remember { ImportQuestionsViewModelFactory(deckRepository, questionRepository) }
@@ -113,6 +103,10 @@ fun ImportQuestionsScreen(
                     )
                 }
             }
+
+            com.example.english.ui.components.SourcePicker(enabled=!isImporting) { inputText=it }
+            Text("支持带题型、题目、选项和正确答案的文本。普通课件可用本地 AI 整理。",style=MaterialTheme.typography.bodySmall)
+            Button(onClick={navController.navigate("ai_import/$deckId")},enabled=!isImporting,modifier=Modifier.fillMaxWidth()) { Text("本地 AI 提取原题 / 出题") }
 
             // AI 提示词卡片
             Card(

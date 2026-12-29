@@ -14,6 +14,11 @@ class EnglishApp : Application() {
         AppDatabase.getDatabase(applicationContext)
     }
 
+    val services by lazy { AppServices(this) }
+    val deckCleanup by lazy {
+        com.example.english.data.repository.DeckCleanup(this, database.deckDao())
+    }
+
     // Application-level CoroutineScope
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -21,7 +26,19 @@ class EnglishApp : Application() {
         super.onCreate()
 
         // ✅ 轻量级初始化在主线程
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(this)
         AppLogger.init()
+        applicationScope.launch(Dispatchers.IO) { deckCleanup.resume() }
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) {
+                applicationScope.launch(Dispatchers.IO) {
+                    try {
+                        com.example.english.data.database.AutoBackup.saveIfEnabled(database,
+                            java.io.File(getExternalFilesDir(null) ?: filesDir, "backups"))
+                    } catch (e: Exception) { AppLogger.e("自动备份失败", e) }
+                }
+            }
+        })
         AppLogger.i("Application started - ${BuildConfig.VERSION_NAME}")
 
         // ✅ 数据库初始化移到后台线程（避免主线程阻塞）

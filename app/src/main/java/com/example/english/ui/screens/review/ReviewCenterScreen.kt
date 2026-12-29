@@ -19,7 +19,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.model.DeckReviewInfo
-import com.example.english.data.repository.ReviewRepository
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -32,15 +31,7 @@ fun ReviewCenterScreen(
     navController: NavController
 ) {
     val application = LocalContext.current.applicationContext as EnglishApp
-    val database = application.database
-
-    val reviewRepository = remember {
-        ReviewRepository(
-            deckDao = database.deckDao(),
-            wordDao = database.wordDao(),
-            studySessionDao = database.studySessionDao()
-        )
-    }
+    val reviewRepository = remember { application.services.reviews() }
 
     val viewModel: ReviewCenterViewModel = viewModel(
         factory = ReviewCenterViewModelFactory(reviewRepository)

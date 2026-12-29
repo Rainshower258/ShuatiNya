@@ -50,19 +50,8 @@ class PermissionManager(private val context: Context) {
     /**
      * 检查日历权限
      */
-    fun checkCalendarPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_CALENDAR
-            ) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.WRITE_CALENDAR
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true // Android 6.0 以下无需运行时权限
-        }
+    fun checkCalendarPermission(): Boolean = CALENDAR_PERMISSIONS.all {
+        ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
     }
 
     /**

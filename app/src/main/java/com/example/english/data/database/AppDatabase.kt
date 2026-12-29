@@ -1,5 +1,7 @@
 package com.example.english.data.database
 
+import com.example.english.data.database.entity.AttemptEntity
+import com.example.english.data.database.dao.AttemptDao
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -19,17 +21,25 @@ import com.example.english.data.database.entity.QuestionEntity
 import com.example.english.data.local.entity.SettingsEntity
 
 @Database(
-    entities = [WordEntity::class, DeckEntity::class, StudySessionEntity::class, SettingsEntity::class, QuestionEntity::class],
-    version = 6,
+    entities = [WordEntity::class, DeckEntity::class, StudySessionEntity::class, SettingsEntity::class, QuestionEntity::class, AttemptEntity::class],
+    version = 9,
     exportSchema = true  // M-6: 启用 schema 导出，便于追踪数据库变更
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
+    // A successful restore invalidates every object held by a previous screen,
+    // even when primary keys happen to be reused in the restored database.
+    private val epoch = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val restoreEpoch: kotlinx.coroutines.flow.StateFlow<Long> = epoch
+    internal fun invalidateSessions() { epoch.value += 1 }
+    fun checkEpoch(expected: Long) = check(epoch.value == expected) { "数据已恢复，请重新开始" }
+
     abstract fun wordDao(): WordDao
     abstract fun deckDao(): DeckDao
     abstract fun studySessionDao(): StudySessionDao
     abstract fun settingsDao(): SettingsDao
     abstract fun questionDao(): QuestionDao
+    abstract fun attemptDao(): AttemptDao
 
     companion object {
         @Volatile
@@ -42,7 +52,7 @@ abstract class AppDatabase : RoomDatabase() {
         private const val CREATOR_META = "Y3JlYXRvcjpzdW42fHllYXI6MjAyNXxnaXRodWI6UmFpbnNob3dlcjI1OA=="
 
         // 数据库版本标识
-        private const val DB_VERSION_TAG = "V6.0_SUN6_BUILD"
+        private const val DB_VERSION_TAG = "V9_LAB"
 
         // 数据库迁移：版本2到版本3，添加复习功能字段
         private val MIGRATION_2_3 = object : Migration(2, 3) {
@@ -74,6 +84,28 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE questions ADD COLUMN external_id TEXT DEFAULT NULL")
+                database.execSQL("ALTER TABLE questions ADD COLUMN content_revision INTEGER NOT NULL DEFAULT 1")
+                database.execSQL("ALTER TABLE questions ADD COLUMN origin TEXT NOT NULL DEFAULT 'legacy'")
+                database.execSQL("ALTER TABLE questions ADD COLUMN explanation TEXT NOT NULL DEFAULT ''")
+                database.execSQL("ALTER TABLE questions ADD COLUMN source_json TEXT NOT NULL DEFAULT '[]'")
+                database.execSQL("ALTER TABLE questions ADD COLUMN audit_json TEXT NOT NULL DEFAULT '{}'")
+                database.execSQL("ALTER TABLE questions ADD COLUMN status TEXT NOT NULL DEFAULT 'ready'")
+                database.execSQL("CREATE TABLE IF NOT EXISTS question_attempts (attempt_id TEXT NOT NULL PRIMARY KEY, question_id INTEGER NOT NULL, question_revision INTEGER NOT NULL, question_snapshot TEXT NOT NULL, user_answer TEXT NOT NULL, is_correct INTEGER NOT NULL, answered_at INTEGER NOT NULL, session_id TEXT NOT NULL, is_retry INTEGER NOT NULL, answer_revealed INTEGER NOT NULL, hint_used INTEGER NOT NULL)")
+            }
+        }
+
+        // Schema 8 belongs to the separate payment prototype and is incompatible.
+        val MIGRATION_7_9 = object : Migration(7, 9) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE study_sessions ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("ALTER TABLE study_sessions ADD COLUMN retry_correct INTEGER NOT NULL DEFAULT 0")
+                database.execSQL("CREATE INDEX IF NOT EXISTS idx_attempt_latest ON question_attempts(question_id, question_revision, answered_at)")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -81,7 +113,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME  // 使用包含创作者标识的数据库名
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_6_7, MIGRATION_7_9)
                     // 不使用 fallbackToDestructiveMigration()，确保用户数据安全
                     // 未来数据库结构变更时，必须编写对应的 Migration 脚本
                     .build()
@@ -147,7 +179,7 @@ abstract class AppDatabase : RoomDatabase() {
             val creatorInfo = getCreatorInfo()
             return DatabaseMetadata(
                 name = DATABASE_NAME,
-                version = 6,
+                version = 9,
                 versionTag = DB_VERSION_TAG,
                 creatorInfo = creatorInfo
             )

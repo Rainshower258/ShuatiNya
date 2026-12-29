@@ -31,10 +31,9 @@ fun ReviewScreen(
     navController: NavController
 ) {
     val application = LocalContext.current.applicationContext as EnglishApp
-    val database = application.database
 
     val viewModel: ReviewViewModel = viewModel(
-        factory = ReviewViewModelFactory(database.wordDao())
+        factory = application.services.reviewFactory()
     )
 
     val reviewRecords by viewModel.reviewRecords.collectAsState()

@@ -17,8 +17,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.model.Word
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.WordRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,13 +27,8 @@ fun StudiedWordsScreen(
     val application = LocalContext.current.applicationContext as EnglishApp
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
-    val (deckRepository, wordRepository) = remember {
-        val database = application.database
-        Pair(
-            DeckRepository(database.deckDao(), database.wordDao()),
-            WordRepository(database.wordDao())
-        )
-    }
+    val deckRepository = application.services.decks
+    val wordRepository = application.services.words
 
     val viewModel: StudiedWordsViewModel = viewModel(
         factory = remember { StudiedWordsViewModelFactory(deckRepository, wordRepository) }

@@ -78,7 +78,21 @@ data class QuestionEntity(
     val firstLearnDate: Long = 0,
 
     @ColumnInfo(name = "review_stage")
-    val reviewStage: Int = 0
+    val reviewStage: Int = 0,
+    @ColumnInfo(name = "external_id", defaultValue = "NULL")
+    val externalId: String? = null,
+    @ColumnInfo(name = "content_revision", defaultValue = "1")
+    val contentRevision: Int = 1,
+    @ColumnInfo(name = "origin", defaultValue = "'legacy'")
+    val origin: String = "legacy",
+    @ColumnInfo(name = "explanation", defaultValue = "''")
+    val explanation: String = "",
+    @ColumnInfo(name = "source_json", defaultValue = "'[]'")
+    val sourceJson: String = "[]",
+    @ColumnInfo(name = "audit_json", defaultValue = "'{}'")
+    val auditJson: String = "{}",
+    @ColumnInfo(name = "status", defaultValue = "'ready'")
+    val status: String = "ready",
 )
 
 fun QuestionEntity.toQuestion(): Question {
@@ -101,7 +115,14 @@ fun QuestionEntity.toQuestion(): Question {
         intervalDays = intervalDays,
         repetition = repetition,
         firstLearnDate = firstLearnDate,
-        reviewStage = reviewStage
+        reviewStage = reviewStage,
+        externalId = externalId,
+        contentRevision = contentRevision,
+        origin = origin,
+        explanation = explanation,
+        sourceJson = sourceJson,
+        auditJson = auditJson,
+        status = status,
     )
 }
 
@@ -125,7 +146,14 @@ fun Question.toEntity(): QuestionEntity {
         intervalDays = intervalDays,
         repetition = repetition,
         firstLearnDate = firstLearnDate,
-        reviewStage = reviewStage
+        reviewStage = reviewStage,
+        externalId = externalId,
+        contentRevision = contentRevision,
+        origin = origin,
+        explanation = explanation,
+        sourceJson = sourceJson,
+        auditJson = auditJson,
+        status = status,
     )
 }
 

@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- 学习提醒功能所需权限 -->
     <!-- 日历权限 -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
@@ -31,7 +32,8 @@
 
     <application
         android:name=".EnglishApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:networkSecurityConfig="@xml/lab_network"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -43,7 +45,6 @@
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"
             android:exported="true"
-            android:label="@string/app_name"
             android:theme="@style/Theme.English">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -52,7 +53,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 学习提醒广播接收器 -->
+    <!-- 学习提醒广播接收器 -->
         <receiver
             android:name=".service.StudyReminderReceiver"
             android:enabled="true"

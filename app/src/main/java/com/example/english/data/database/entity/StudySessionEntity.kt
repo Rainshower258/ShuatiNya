@@ -22,7 +22,12 @@ data class StudySessionEntity(
     val completedCount: Int = 0, // 已完成数量
 
     @ColumnInfo(name = "correct_count")
-    val correctCount: Int = 0, // 正确数量
+    val correctCount: Int = 0, // 只计首轮
+
+    @ColumnInfo(name = "retry_count", defaultValue = "0")
+    val retryCount: Int = 0,
+    @ColumnInfo(name = "retry_correct", defaultValue = "0")
+    val retryCorrect: Int = 0,
 
     @ColumnInfo(name = "start_time")
     val startTime: Long = System.currentTimeMillis(),

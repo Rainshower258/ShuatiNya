@@ -15,7 +15,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.rainshower258.shuatinya.classic"
+        applicationId = "io.github.rainshower258.shuatinya.classic.lab"
         minSdk = 26
         targetSdk = 35
         versionCode = 2
@@ -49,10 +49,15 @@ android {
 }
 
 dependencies {
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.okhttp)
+    implementation(libs.pdfbox.android)
+    implementation(libs.mlkit.text.chinese)
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation("androidx.lifecycle:lifecycle-process:2.7.0")  // 用于 ProcessLifecycleOwner
+    implementation(libs.androidx.lifecycle.process)  // 用于 ProcessLifecycleOwner
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

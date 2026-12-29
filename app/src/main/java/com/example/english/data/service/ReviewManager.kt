@@ -57,7 +57,7 @@ object ReviewManager {
      */
     fun needsReview(nextReviewTime: Long): Boolean {
         // 未学习或已完全掌握，不需要复习
-        if (nextReviewTime == ReviewTimeConstants.NOT_LEARNED ||
+        if (nextReviewTime <= ReviewTimeConstants.NOT_LEARNED ||
             nextReviewTime == ReviewTimeConstants.FULLY_MASTERED) {
             return false
         }
@@ -72,7 +72,7 @@ object ReviewManager {
      */
     fun advanceStage(currentStage: Int): Int {
         val maxStage = REVIEW_INTERVALS.size
-        return (currentStage + 1).coerceAtMost(maxStage)
+        return (currentStage + 1).coerceAtMost(maxStage + 1)
     }
 
     /**
@@ -118,7 +118,7 @@ object ReviewManager {
     fun updateReviewRemembered(firstLearnDate: Long, currentStage: Int): Pair<Int, Long> {
         val newStage = advanceStage(currentStage)
         val nextReviewTime = if (newStage <= REVIEW_INTERVALS.size) {
-            calculateNextReviewTime(firstLearnDate, newStage)
+            maxOf(calculateNextReviewTime(firstLearnDate, newStage), DateTimeHelper.addDays(System.currentTimeMillis(), 1))
         } else {
             ReviewTimeConstants.FULLY_MASTERED // M-1: 已完全掌握，不再需要复习
         }
@@ -132,7 +132,7 @@ object ReviewManager {
      */
     fun updateReviewForgotten(firstLearnDate: Long): Pair<Int, Long> {
         val newStage = resetStage()
-        val nextReviewTime = calculateNextReviewTime(firstLearnDate, newStage)
+        val nextReviewTime = calculateNextReviewTime(maxOf(firstLearnDate,System.currentTimeMillis()), newStage)
         return Pair(newStage, nextReviewTime)
     }
 }

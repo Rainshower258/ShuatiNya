@@ -18,7 +18,6 @@ import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.model.Question
 import com.example.english.data.model.QuestionType
-import com.example.english.data.repository.QuestionRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,8 +29,7 @@ fun PracticedQuestionsScreen(
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
     val questionRepository = remember {
-        val database = application.database
-        QuestionRepository(database.questionDao())
+        application.services.questions
     }
 
     val viewModel: PracticedQuestionsViewModel = viewModel(

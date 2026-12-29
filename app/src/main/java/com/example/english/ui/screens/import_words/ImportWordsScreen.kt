@@ -8,7 +8,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
@@ -24,8 +23,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.parser.WordParser
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.WordRepository
 import com.example.english.util.ClipboardHelper
 import kotlinx.coroutines.launch
 
@@ -39,13 +36,8 @@ fun ImportWordsScreen(
     val application = context.applicationContext as EnglishApp
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
-    val (deckRepository, wordRepository) = remember {
-        val database = application.database
-        Pair(
-            DeckRepository(database.deckDao(), database.wordDao()),
-            WordRepository(database.wordDao())
-        )
-    }
+    val deckRepository = application.services.decks
+    val wordRepository = application.services.words
 
     val viewModel: ImportWordsViewModel = viewModel(
         factory = remember { ImportWordsViewModelFactory(deckRepository, wordRepository) }
@@ -218,6 +210,9 @@ fun ImportWordsScreen(
                 }
             }
 
+            com.example.english.ui.components.SourcePicker(words=true, enabled=!isImporting) { inputText=it }
+            Text("表格每行依次为英文、中文、词性、音标，音标可省略。",style=MaterialTheme.typography.bodySmall)
+
             // 输入区域
             Card(
                 modifier = Modifier.fillMaxWidth()
@@ -249,18 +244,6 @@ fun ImportWordsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-
-            // 文件导入按钮
-            OutlinedButton(
-                onClick = {
-                    // TODO: 实现文件选择
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("选择文件导入")
             }
 
             // 导入结果显示

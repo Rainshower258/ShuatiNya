@@ -36,7 +36,7 @@ class ReminderManager(private val context: Context) {
      * @param timeInMillis 提醒时间戳
      * @return 请求码，失败返回 -1
      */
-    fun scheduleNotificationReminder(timeInMillis: Long): Int {
+    fun scheduleNotificationReminder(timeInMillis: Long, requestCode: Int = 1228): Int {
         // 检查 AlarmManager 是否可用
         if (alarmManager == null) {
             Log.e(TAG, "AlarmManager not available")
@@ -51,10 +51,10 @@ class ReminderManager(private val context: Context) {
             }
         }
 
-        val requestCode = generateRequestCode()
 
         val intent = Intent(context, StudyReminderReceiver::class.java).apply {
             action = StudyReminderReceiver.ACTION_STUDY_REMINDER
+            putExtra("slot", requestCode)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
@@ -91,9 +91,9 @@ class ReminderManager(private val context: Context) {
     /**
      * 取消通知提醒
      */
-    fun cancelNotificationReminder(requestCode: Int) {
+    fun cancelNotificationReminder(requestCode: Int): Boolean {
         try {
-            val intent = Intent(context, StudyReminderReceiver::class.java)
+            val intent = Intent(context, StudyReminderReceiver::class.java).setAction(StudyReminderReceiver.ACTION_STUDY_REMINDER)
             val pendingIntent = PendingIntent.getBroadcast(
                 context,
                 requestCode,
@@ -106,8 +106,10 @@ class ReminderManager(private val context: Context) {
                 it.cancel()
                 Log.d(TAG, "Notification reminder cancelled")
             }
+            return true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to cancel notification reminder", e)
+            return false
         }
     }
 
@@ -118,7 +120,7 @@ class ReminderManager(private val context: Context) {
      * @param timeInMillis 事件时间戳
      * @return 日历事件ID，失败返回null
      */
-    fun createCalendarEvent(timeInMillis: Long): Long? {
+    fun createCalendarEvent(timeInMillis: Long, repeatDaily: Boolean = true): Long? {
         // 检查权限
         if (!hasCalendarPermission()) {
             Log.e(TAG, "No calendar permission, cannot create event")
@@ -133,12 +135,16 @@ class ReminderManager(private val context: Context) {
 
             val values = ContentValues().apply {
                 put(CalendarContract.Events.DTSTART, timeInMillis)
-                put(CalendarContract.Events.DTEND, timeInMillis + 30 * 60 * 1000) // 持续30分钟
+                if (repeatDaily) {
+                    put(CalendarContract.Events.DURATION, "PT30M")
+                    put(CalendarContract.Events.RRULE, "FREQ=DAILY")
+                } else {
+                    put(CalendarContract.Events.DTEND, timeInMillis + 30 * 60 * 1000)
+                }
                 put(CalendarContract.Events.TITLE, "📚 英语学习时间")
                 put(CalendarContract.Events.DESCRIPTION, "坚持每日学习，提升英语水平")
                 put(CalendarContract.Events.CALENDAR_ID, calendarId)
                 put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
-                put(CalendarContract.Events.RRULE, "FREQ=DAILY") // 每日重复
                 put(CalendarContract.Events.HAS_ALARM, 1)
             }
 
@@ -173,20 +179,7 @@ class ReminderManager(private val context: Context) {
     /**
      * 检查是否有日历权限
      */
-    private fun hasCalendarPermission(): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                context.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED &&
-                context.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR) ==
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
-            } else {
-                true
-            }
-        } catch (e: Exception) {
-            false
-        }
-    }
+    private fun hasCalendarPermission() = PermissionManager(context).checkCalendarPermission()
 
     /**
      * 删除日历事件
@@ -200,7 +193,7 @@ class ReminderManager(private val context: Context) {
 
             val rows = context.contentResolver.delete(deleteUri, null, null)
             Log.d(TAG, "Calendar event deleted: id=$eventId, rows=$rows")
-            return rows > 0
+            return rows >= 0
         } catch (e: SecurityException) {
             Log.e(TAG, "No calendar permission", e)
             return false
@@ -227,7 +220,7 @@ class ReminderManager(private val context: Context) {
 
             val rows = context.contentResolver.update(updateUri, values, null, null)
             Log.d(TAG, "Calendar event updated: id=$eventId, rows=$rows")
-            return rows > 0
+            return rows >= 0
         } catch (e: SecurityException) {
             Log.e(TAG, "No calendar permission", e)
             return false
@@ -262,65 +255,13 @@ class ReminderManager(private val context: Context) {
      * 调度精确闹钟
      */
     private fun scheduleExactAlarm(timeInMillis: Long, pendingIntent: PendingIntent) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                // Android 6.0+: 使用 setExactAndAllowWhileIdle 确保精确触发
-                alarmManager?.setExactAndAllowWhileIdle(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    pendingIntent
-                )
-                Log.d(TAG, "Exact alarm set with setExactAndAllowWhileIdle")
-            } else {
-                // Android 6.0 以下: 使用 setExact
-                alarmManager?.setExact(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    pendingIntent
-                )
-                Log.d(TAG, "Exact alarm set with setExact")
-            }
-
-            // 注意：setExact 和 setExactAndAllowWhileIdle 不会自动重复
-            // 需要在 BroadcastReceiver 中重新调度下一天的闹钟
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Permission denied for exact alarm", e)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to set exact alarm", e)
-        }
+        alarmManager?.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, timeInMillis, pendingIntent)
     }
 
-    /**
-     * 调度不精确闹钟（作为降级方案）
-     */
     private fun scheduleInexactAlarm(timeInMillis: Long, pendingIntent: PendingIntent) {
-        try {
-            // 使用 setWindow 设置一个时间窗口（允许系统在1小时内触发）
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager?.setWindow(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    60 * 60 * 1000, // 1小时窗口
-                    pendingIntent
-                )
-                Log.d(TAG, "Inexact alarm set with setWindow (1 hour window)")
-            } else {
-                // Android 6.0 以下使用 set（本身就是不精确的）
-                alarmManager?.set(
-                    AlarmManager.RTC_WAKEUP,
-                    timeInMillis,
-                    pendingIntent
-                )
-                Log.d(TAG, "Inexact alarm set with set")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to set inexact alarm", e)
-        }
+        alarmManager?.setWindow(AlarmManager.RTC_WAKEUP, timeInMillis, 3_600_000L, pendingIntent)
     }
 
-    /**
-     * 检查是否可以调度精确闹钟
-     */
     fun canScheduleExactAlarms(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             alarmManager?.canScheduleExactAlarms() ?: false

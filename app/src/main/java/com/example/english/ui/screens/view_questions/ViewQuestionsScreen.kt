@@ -1,6 +1,5 @@
 package com.example.english.ui.screens.view_questions
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,8 +22,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.english.EnglishApp
 import com.example.english.data.model.Question
 import com.example.english.data.model.QuestionType
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.QuestionRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,24 +33,18 @@ fun ViewQuestionsScreen(
     val application = context.applicationContext as EnglishApp
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
-    val (questionRepository, deckRepository) = remember {
-        val database = application.database
-        Pair(
-            QuestionRepository(database.questionDao()),
-            DeckRepository(database.deckDao(), database.wordDao())
-        )
-    }
+    val questionRepository = application.services.questions
+    val deckRepository = application.services.decks
 
     val viewModel: ViewQuestionsViewModel = viewModel(
         factory = remember { ViewQuestionsViewModelFactory(questionRepository, deckRepository) }
     )
     val uiState by viewModel.uiState.collectAsState()
-    var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
     var editingQuestion by remember { mutableStateOf<Question?>(null) }
 
     LaunchedEffect(deckId) {
-        viewModel.loadQuestions(deckId)
+        viewModel.load(deckId)
     }
 
     // 显示消息
@@ -74,18 +65,18 @@ fun ViewQuestionsScreen(
                     }
                 },
                 actions = {
-                    if (uiState.selectedQuestions.isNotEmpty()) {
+                    if (uiState.selected.isNotEmpty()) {
                         Text(
-                            text = "已选 ${uiState.selectedQuestions.size}",
+                            text = "已选 ${uiState.selected.size}",
                             modifier = Modifier.padding(end = 8.dp)
                         )
-                        IconButton(onClick = { viewModel.selectAllQuestions() }) {
+                        IconButton(onClick = { viewModel.selectAll() }) {
                             Icon(Icons.Default.CheckCircle, "全选")
                         }
                         IconButton(onClick = { viewModel.clearSelection() }) {
                             Icon(Icons.Default.Clear, "取消选择")
                         }
-                        IconButton(onClick = { showDeleteDialog = true }) {
+                        IconButton(onClick = { viewModel.requestDelete() }) {
                             Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error)
                         }
                     }
@@ -141,7 +132,7 @@ fun ViewQuestionsScreen(
                 ) {
                     CircularProgressIndicator()
                 }
-            } else if (uiState.filteredQuestions.isEmpty()) {
+            } else if (uiState.visible.isEmpty()) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -157,11 +148,11 @@ fun ViewQuestionsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(uiState.filteredQuestions, key = { it.id }) { question ->
+                    items(uiState.visible, key = { it.id }) { question ->
                         QuestionItem(
                             question = question,
-                            isSelected = question.id in uiState.selectedQuestions,
-                            onToggleSelection = { viewModel.toggleQuestionSelection(question.id) },
+                            isSelected = question.id in uiState.selected,
+                            onToggleSelection = { viewModel.toggle(question.id) },
                             onEdit = {
                                 editingQuestion = question
                                 showEditDialog = true
@@ -174,23 +165,22 @@ fun ViewQuestionsScreen(
     }
 
     // 删除确认对话框
-    if (showDeleteDialog) {
+    if (uiState.pending.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { viewModel.cancelDelete() },
             title = { Text("确认删除") },
-            text = { Text("确定要删除选中的 ${uiState.selectedQuestions.size} 个题目吗？") },
+            text = { Text("确定要删除选中的 ${uiState.pending.size} 个题目吗？") },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.deleteSelectedQuestions()
-                        showDeleteDialog = false
+                        viewModel.confirmDelete()
                     }
                 ) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(onClick = { viewModel.cancelDelete() }) {
                     Text("取消")
                 }
             }
@@ -206,7 +196,7 @@ fun ViewQuestionsScreen(
                 editingQuestion = null
             },
             onConfirm = { updatedQuestion ->
-                viewModel.updateQuestion(updatedQuestion)
+                viewModel.edit(updatedQuestion)
                 showEditDialog = false
                 editingQuestion = null
             }
@@ -424,6 +414,14 @@ fun EditQuestionDialog(
     var optionC by remember { mutableStateOf(question.optionC ?: "") }
     var optionD by remember { mutableStateOf(question.optionD ?: "") }
     var correctAnswer by remember { mutableStateOf(question.correctAnswer) }
+    val choices = questionType != QuestionType.TRUE_FALSE
+    val draft = question.copy(
+        questionText = questionText, questionType = questionType,
+        optionA = optionA.takeIf { choices }, optionB = optionB.takeIf { choices },
+        optionC = optionC.takeIf { choices }, optionD = optionD.takeIf { choices },
+        correctAnswer = correctAnswer
+    )
+    val valid = runCatching { com.example.english.data.parser.QuestionRules.normalize(draft) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -500,7 +498,8 @@ fun EditQuestionDialog(
                     )
                 }
 
-                // 正确答案
+                Text(valid.exceptionOrNull()?.message ?: "修改将保留原作答，新修订重新统计，旧解析和审核不再沿用。",
+                    color = if (valid.isSuccess) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                 OutlinedTextField(
                     value = correctAnswer,
                     onValueChange = { correctAnswer = it },
@@ -520,20 +519,9 @@ fun EditQuestionDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    if (questionText.isNotBlank() && correctAnswer.isNotBlank()) {
-                        onConfirm(
-                            question.copy(
-                                questionText = questionText,
-                                questionType = questionType,
-                                optionA = if (questionType != QuestionType.TRUE_FALSE) optionA.ifBlank { null } else null,
-                                optionB = if (questionType != QuestionType.TRUE_FALSE) optionB.ifBlank { null } else null,
-                                optionC = if (questionType != QuestionType.TRUE_FALSE) optionC.ifBlank { null } else null,
-                                optionD = if (questionType != QuestionType.TRUE_FALSE) optionD.ifBlank { null } else null,
-                                correctAnswer = correctAnswer
-                            )
-                        )
-                    }
-                }
+                    valid.getOrNull()?.let(onConfirm)
+                },
+                enabled = valid.isSuccess
             ) {
                 Text("保存")
             }

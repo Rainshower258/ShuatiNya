@@ -1,6 +1,7 @@
 package com.example.english.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -25,7 +26,12 @@ import com.example.english.ui.screens.view_questions.ViewQuestionsScreen
 
 @Composable
 fun AppNavigation() {
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.example.english.EnglishApp
+    val epoch = app.database.restoreEpoch.collectAsState().value
     val navController = rememberNavController()
+    androidx.compose.runtime.LaunchedEffect(epoch) {
+        if (epoch > 0) navController.popBackStack("deck_list", inclusive = false)
+    }
     NavHost(navController = navController, startDestination = "deck_list") {
         composable("deck_list") {
             DeckListScreen(navController = navController)
@@ -87,6 +93,9 @@ fun AppNavigation() {
             PracticedQuestionsScreen(navController = navController, deckId = deckId)
         }
 
+        composable("ai_import/{deckId}", arguments = listOf(navArgument("deckId"){ type = NavType.LongType })) { entry ->
+            com.example.english.ui.screens.import_questions.AiImportScreen(navController, entry.arguments!!.getLong("deckId"))
+        }
         composable("settings") {
             SettingsScreen(
                 onNavigateBack = { navController.navigateUp() }
@@ -116,6 +125,19 @@ fun AppNavigation() {
             QuestionSetupScreen(navController = navController, deckId = deckId)
         }
 
+        composable("retry/{deckId}", arguments = listOf(navArgument("deckId"){type=NavType.LongType})) { entry ->
+            QuestionPracticeScreen(navController, entry.arguments!!.getLong("deckId"), Int.MAX_VALUE, mistakesOnly=true)
+        }
+        composable(
+            "imported/{deckId}/{ids}",
+            arguments = listOf(
+                navArgument("deckId") { type = NavType.LongType },
+                navArgument("ids") { type = NavType.StringType }
+            )
+        ) { entry ->
+            val ids = entry.arguments!!.getString("ids").orEmpty().split(",").mapNotNull(String::toLongOrNull)
+            QuestionPracticeScreen(navController, entry.arguments!!.getLong("deckId"), ids.size, importedIds = ids)
+        }
         // 刷题界面
         composable(
             "question_practice/{deckId}/{plannedCount}",
@@ -144,8 +166,7 @@ fun AppNavigation() {
             arguments = listOf(navArgument("deckId") { type = NavType.LongType })
         ) { backStackEntry ->
             val deckId = backStackEntry.arguments?.getLong("deckId") ?: 0L
-            // TODO: 传递 deckId 到 ReviewPracticeScreen，让它只复习该词库的单词
-            ReviewPracticeScreen(navController = navController)
+            ReviewPracticeScreen(navController = navController, deckId = deckId)
         }
 
         // 旧的复习界面（保留作为备用）

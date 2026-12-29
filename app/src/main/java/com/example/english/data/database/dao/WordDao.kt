@@ -2,7 +2,10 @@ package com.example.english.data.database.dao
 
 import androidx.room.*
 import com.example.english.data.database.entity.WordEntity
+import com.example.english.data.database.entity.toWord
 import kotlinx.coroutines.flow.Flow
+
+data class ExistingWord(val english: String, val pos: String)
 
 @Dao
 interface WordDao {
@@ -15,8 +18,16 @@ interface WordDao {
     @Query("SELECT * FROM words WHERE deck_id = :deckId AND wrong_count > correct_count ORDER BY wrong_count DESC")
     suspend fun getDifficultWordsFromDeck(deckId: Long): List<WordEntity>
 
-    @Query("SELECT * FROM words WHERE next_review_time <= :currentTime ORDER BY next_review_time")
+    @Query("SELECT * FROM words WHERE next_review_time > 0 AND next_review_time <= :currentTime AND review_stage > 0 ORDER BY next_review_time")
     suspend fun getWordsForReview(currentTime: Long): List<WordEntity>
+
+    @Query("""SELECT * FROM words WHERE deck_id=:deckId AND (next_review_time>=0 OR :includeMastered)
+        ORDER BY CASE
+          WHEN next_review_time>0 AND next_review_time<=:now AND review_stage>0 THEN 0
+          WHEN first_learn_date=0 THEN 1
+          WHEN next_review_time>0 THEN 2 ELSE 3 END,
+          CASE WHEN next_review_time>0 THEN next_review_time END, RANDOM() LIMIT :count""")
+    suspend fun forSession(deckId: Long, now: Long, count: Int, includeMastered: Boolean = true): List<WordEntity>
 
     @Query("SELECT COUNT(*) FROM words WHERE deck_id = :deckId")
     suspend fun getWordCountByDeckId(deckId: Long): Int
@@ -27,20 +38,61 @@ interface WordDao {
     @Query("SELECT * FROM words WHERE deck_id = :deckId AND english = :english AND part_of_speech = :partOfSpeech LIMIT 1")
     suspend fun findDuplicateWord(deckId: Long, english: String, partOfSpeech: String): WordEntity?
 
+    @Query("SELECT english, part_of_speech AS pos FROM words WHERE deck_id=:deckId AND english IN (:terms)")
+    suspend fun existingWords(deckId: Long, terms: List<String>): List<ExistingWord>
+
+    @Transaction
+    suspend fun importUnique(deckId: Long, words: List<WordEntity>): Int {
+        require(words.all { it.deckId == deckId && it.id == 0L })
+        val unique = words.distinctBy { it.english to it.partOfSpeech }
+        val known = unique.map { it.english }.distinct().chunked(800)
+            .flatMap { existingWords(deckId, it) }.toSet()
+        val accepted = unique.filterNot { ExistingWord(it.english, it.partOfSpeech) in known }
+        if (accepted.isNotEmpty()) insertWords(accepted)
+        check(recount(deckId) == 1) { "题库或词库不存在" }
+        return accepted.size
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWords(words: List<WordEntity>): List<Long>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWord(word: WordEntity): Long
 
-    @Update
-    suspend fun updateWord(word: WordEntity)
+    // Edit only user-facing fields. A concurrent review owns the scheduling columns.
+    @Query("""UPDATE words SET english=:english, chinese=:chinese, part_of_speech=:pos,
+        phonetic=:phonetic, word_type=:kind, phrase_usage=:usage WHERE id=:id AND deck_id=:deckId""")
+    suspend fun updateContent(id: Long, deckId: Long, english: String, chinese: String,
+                              pos: String, phonetic: String, kind: String, usage: String?): Int
+
+    suspend fun updateWord(word: WordEntity) {
+        check(updateContent(word.id, word.deckId, word.english, word.chinese, word.partOfSpeech,
+            word.phonetic, word.wordType, word.phraseUsage) == 1) { "词条不存在" }
+    }
 
     @Update
     suspend fun updateWords(words: List<WordEntity>)
 
-    @Delete
-    suspend fun deleteWord(word: WordEntity)
+    @Query("SELECT * FROM words WHERE deck_id=:deck AND id IN (:ids)")
+    suspend fun rowsForDelete(deck: Long, ids: List<Long>): List<WordEntity>
+
+    @Query("DELETE FROM words WHERE deck_id=:deck AND id IN (:ids)")
+    suspend fun deleteRows(deck: Long, ids: List<Long>): Int
+
+    @Query("UPDATE decks SET word_count=(SELECT COUNT(*) FROM words WHERE deck_id=:deck) WHERE id=:deck")
+    suspend fun recount(deck: Long): Int
+
+    @Transaction
+    suspend fun deleteSelection(selected: List<WordEntity>) {
+        val deck = selected.firstOrNull()?.deckId ?: return
+        for (chunk in selected.chunked(800)) {
+            val ids = chunk.map { it.id }
+            val actual = rowsForDelete(deck, ids).associateBy { it.id }
+            check(chunk.all { actual[it.id]?.toWord() == it.toWord() }) { "词条已变化，请重新选择" }
+            check(deleteRows(deck, ids) == chunk.size)
+        }
+        check(recount(deck) == 1)
+    }
 
     @Query("DELETE FROM words WHERE deck_id = :deckId")
     suspend fun deleteWordsByDeckId(deckId: Long)
@@ -93,15 +145,15 @@ interface WordDao {
 
     // 更新单词的复习信息（首次学习）
     @Query("UPDATE words SET first_learn_date = :learnDate, review_stage = :stage, next_review_time = :nextReviewTime, last_review_time = :lastReviewTime WHERE id = :wordId")
-    suspend fun updateWordFirstLearn(wordId: Long, learnDate: Long, stage: Int, nextReviewTime: Long, lastReviewTime: Long)
+    suspend fun updateWordFirstLearn(wordId: Long, learnDate: Long, stage: Int, nextReviewTime: Long, lastReviewTime: Long): Int
 
     // 更新单词的复习信息（复习记住）
     @Query("UPDATE words SET review_stage = :stage, next_review_time = :nextReviewTime, last_review_time = :lastReviewTime, correct_count = correct_count + 1 WHERE id = :wordId")
-    suspend fun updateWordReviewRemembered(wordId: Long, stage: Int, nextReviewTime: Long, lastReviewTime: Long)
+    suspend fun updateWordReviewRemembered(wordId: Long, stage: Int, nextReviewTime: Long, lastReviewTime: Long): Int
 
     // 更新单词的复习信息（复习忘记）
     @Query("UPDATE words SET review_stage = :stage, next_review_time = :nextReviewTime, last_review_time = :lastReviewTime, wrong_count = wrong_count + 1 WHERE id = :wordId")
-    suspend fun updateWordReviewForgotten(wordId: Long, stage: Int, nextReviewTime: Long, lastReviewTime: Long)
+    suspend fun updateWordReviewForgotten(wordId: Long, stage: Int, nextReviewTime: Long, lastReviewTime: Long): Int
 
     // 获取今日需要复习的单词数量
     @Query("SELECT COUNT(*) FROM words WHERE next_review_time > 0 AND next_review_time <= :currentTime AND review_stage > 0")

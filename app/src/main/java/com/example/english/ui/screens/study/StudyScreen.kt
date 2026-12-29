@@ -1,6 +1,5 @@
 package com.example.english.ui.screens.study
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,8 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -23,17 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import coil.ImageLoader
-import coil.compose.rememberAsyncImagePainter
-import coil.decode.GifDecoder
-import coil.request.ImageRequest
 import com.example.english.EnglishApp
 import com.example.english.data.model.ChoiceOption
 import com.example.english.data.model.WordStudyState
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.WordRepository
-import com.example.english.data.service.StudyService
-import com.example.english.util.CompletionGifProvider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,30 +33,22 @@ fun StudyScreen(
 ) {
     val application = LocalContext.current.applicationContext as EnglishApp
 
-    // 使用 remember 缓存 Service 和 Repository，避免重组时重复创建
-    val studyService = remember {
-        val database = application.database
-        StudyService(database.wordDao(), database.studySessionDao())
-    }
-    val deckRepository = remember {
-        val database = application.database
-        DeckRepository(database.deckDao(), database.wordDao())
-    }
-    val wordRepository = remember {
-        val database = application.database
-        WordRepository(database.wordDao())
-    }
+    val studyService = remember { application.services.study() }
+    val deckRepository = application.services.decks
+    val wordRepository = application.services.words
 
     val viewModel: StudyViewModel = viewModel(
         factory = remember { StudyViewModelFactory(studyService, deckRepository, wordRepository) }
     )
 
-    val studyWords by viewModel.studyWords.collectAsState()
-    val currentWordIndex by viewModel.currentWordIndex.collectAsState()
-    val choices by viewModel.choices.collectAsState()
+    val session by viewModel.state.collectAsState()
+    val studyWords = session.words
+    val currentWordIndex = session.index
+    val currentWord = session.current
+    val currentPhase = session.phase
+    val choices = session.choices
     val isLoading by viewModel.isLoading.collectAsState()
-    val currentPhase by viewModel.currentPhase.collectAsState()
-    val currentWord = if (currentWordIndex < studyWords.size) studyWords[currentWordIndex] else null
+    val error by viewModel.errorMessage.collectAsState()
 
     LaunchedEffect(deckId, plannedCount) {
         viewModel.startStudySession(deckId, plannedCount)
@@ -102,7 +83,7 @@ fun StudyScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { /* TODO: 打开设置 */ }) {
+                    IconButton(onClick = { navController.navigate("settings") }) {
                         Icon(Icons.Default.Settings, contentDescription = "设置")
                     }
                 }
@@ -120,6 +101,7 @@ fun StudyScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
+                error != null -> Text(error.orEmpty(), modifier = Modifier.align(Alignment.Center))
                 currentWord != null -> {
                     // 根据题型显示不同的UI
                     if (currentWord.questionType == com.example.english.data.model.WordQuestionType.PHRASE_RECOGNITION) {
@@ -160,6 +142,7 @@ fun StudyScreen(
                 else -> {
                     // 学习完成
                     StudyCompleteContent(
+                        session = session,
                         onFinish = {
                             viewModel.finishStudy()
                             navController.navigateUp()
@@ -307,88 +290,28 @@ private fun ChoiceButton(
 
 @Composable
 private fun StudyCompleteContent(
+    session: com.example.english.data.service.StudyRound,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val randomGifFileName = remember { CompletionGifProvider.getRandomGif() }
-
-    // 创建支持GIF的ImageLoader
-    val imageLoader = remember {
-        ImageLoader.Builder(context)
-            .components {
-                add(GifDecoder.Factory())
-            }
-            .build()
-    }
-
-    // 创建图片请求
-    val imageRequest = remember {
-        ImageRequest.Builder(context)
-            .data("file:///android_asset/$randomGifFileName")
-            .build()
-    }
-
-    val painter = rememberAsyncImagePainter(
-        model = imageRequest,
-        imageLoader = imageLoader
-    )
-
     Column(
-        modifier = modifier.padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // 显示随机GIF动画
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(250.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-        ) {
-            Image(
-                painter = painter,
-                contentDescription = "完成动画",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Fit
-            )
+        Surface(color=MaterialTheme.colorScheme.primaryContainer,
+            shape=MaterialTheme.shapes.extraLarge, modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                com.example.english.ui.screens.question_practice.ReadingCat()
+                Text("本轮学习完成", style = MaterialTheme.typography.headlineSmall)
+                Text("首次答对 ${session.firstCorrect} / ${session.completed}")
+                if (session.retries > 0) Text("重练 ${session.retries} 次，纠正 ${session.corrected} 个")
+            }
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(
-            text = "🎉",
-            fontSize = 48.sp
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "学习完成！",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "恭喜你完成了今天的学习任务",
-            fontSize = 16.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(32.dp))
-        Button(
-            onClick = onFinish,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-        ) {
-            Text("完成", fontSize = 18.sp)
-        }
+        Button(onClick=onFinish,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)) { Text("完成") }
     }
 }
 
-/**
- * 短语识别界面（认识/不认识模式）
- */
 @Composable
 private fun PhraseRecognitionContent(
     word: WordStudyState,

@@ -45,10 +45,7 @@ class ImportWordsViewModel(
                 val result = wordRepository.importWordsFromText(text, deckId)
                 _importResult.value = result
 
-                // 如果导入成功，更新词库的单词数量
-                if (result.successCount > 0) {
-                    deckRepository.updateDeckWordCount(deckId)
-                }
+                _deck.value = deckRepository.getDeckById(deckId)
             } catch (e: Exception) {
                 _importResult.value = ImportResult(
                     successCount = 0,

@@ -30,13 +30,13 @@ class QuestionPracticeViewModel(
     private val _isCompleted = MutableStateFlow(false)
     val isCompleted: StateFlow<Boolean> = _isCompleted.asStateFlow()
 
-    fun startPractice(deckId: Long, plannedCount: Int) {
+    fun startPractice(deckId: Long, plannedCount: Int, mistakesOnly: Boolean = false, importedIds: List<Long>? = null) {
         if (_questions.value.isNotEmpty()) return
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val result = practiceService.startPracticeSession(deckId, plannedCount)
-                result.onFailure { _error.value = "无法加载题库，请返回重试" }.onSuccess { states ->
+                val result = practiceService.startPracticeSession(deckId, plannedCount, mistakesOnly, importedIds)
+                result.onFailure { _error.value = it.message ?: "无法加载题库，请返回重试" }.onSuccess { states ->
                     _questions.value = states
                     _currentIndex.value = 0
                     _isCompleted.value = false

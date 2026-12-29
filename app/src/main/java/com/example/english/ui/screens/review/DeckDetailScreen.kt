@@ -19,7 +19,6 @@ import androidx.navigation.NavController
 import com.example.english.EnglishApp
 import com.example.english.data.model.DeckReviewInfo
 import com.example.english.data.model.DeckStudyRecord
-import com.example.english.data.repository.ReviewRepository
 
 /**
  * 词库详情界面 - 显示单个词库的统计和学习记录
@@ -31,15 +30,7 @@ fun DeckDetailScreen(
     navController: NavController
 ) {
     val application = LocalContext.current.applicationContext as EnglishApp
-    val database = application.database
-
-    val reviewRepository = remember {
-        ReviewRepository(
-            deckDao = database.deckDao(),
-            wordDao = database.wordDao(),
-            studySessionDao = database.studySessionDao()
-        )
-    }
+    val reviewRepository = remember { application.services.reviews() }
 
     val viewModel: DeckDetailViewModel = viewModel(
         factory = DeckDetailViewModelFactory(deckId, reviewRepository)

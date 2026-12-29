@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 object DateTimeHelper {
 
     private const val DATE_FORMAT = "yyyy-MM-dd"
-    private val dateFormatter = SimpleDateFormat(DATE_FORMAT, Locale.getDefault())
+    private val dateFormatter get() = SimpleDateFormat(DATE_FORMAT, Locale.getDefault())
 
     /**
      * 获取当前时间戳（毫秒）

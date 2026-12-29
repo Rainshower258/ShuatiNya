@@ -5,6 +5,7 @@ import com.example.english.data.local.entity.SettingsEntity
 import com.example.english.data.preferences.SettingsPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 
 class SettingsRepository(
     private val settingsDao: SettingsDao,
@@ -19,89 +20,30 @@ class SettingsRepository(
     val themeMode: Flow<String> = preferences.themeModeFlow
 
     // 学习提醒相关 Flow
+    val plan = preferences.plan
+    suspend fun commitReminder(value: com.example.english.service.ReminderPlan) = preferences.commitReminder(value)
     val studyReminderEnabled: Flow<Boolean> = preferences.studyReminderEnabledFlow
     val reminderTimeMillis: Flow<Long> = preferences.reminderTimeMillisFlow
     val reminderType: Flow<String> = preferences.reminderTypeFlow
 
-    suspend fun updateFontSize(size: Float) {
-        preferences.updateFontSize(size)
-        // 确保数据库存在记录
-        ensureSettingsExists()
-        settingsDao.updateFontSize(size)
-    }
-
-    suspend fun updateBackgroundColor(color: Long) {
-        preferences.updateBackgroundColor(color)
-        ensureSettingsExists()
-        settingsDao.updateBackgroundColor(color)
-    }
-
-    suspend fun updateThemeMode(mode: String) {
-        preferences.updateThemeMode(mode)
-        ensureSettingsExists()
-        settingsDao.updateThemeMode(mode)
-    }
-
-    suspend fun updateStudyReminder(enabled: Boolean) {
-        preferences.updateStudyReminderEnabled(enabled)
-        ensureSettingsExists()
-        settingsDao.updateStudyReminder(enabled)
-    }
+    // Device settings live in DataStore. Room retains only the auto-backup preference.
+    suspend fun updateFontSize(value: Float) = preferences.updateFontSize(value)
+    suspend fun updateBackgroundColor(value: Long) = preferences.updateBackgroundColor(value)
+    suspend fun updateThemeMode(value: String) = preferences.updateThemeMode(value)
+    suspend fun updateStudyReminder(value: Boolean) = preferences.updateStudyReminderEnabled(value)
+    suspend fun updateReminderTimeMillis(value: Long) = preferences.updateReminderTimeMillis(value)
+    suspend fun updateReminderType(value: String) = preferences.updateReminderType(value)
+    suspend fun updateCalendarEventId(value: Long?) = preferences.updateCalendarEventId(value)
+    suspend fun updateAlarmRequestCode(value: Int?) = preferences.updateAlarmRequestCode(value)
+    suspend fun getCalendarEventId() = preferences.calendarEventId.first()
+    suspend fun getAlarmRequestCode() = preferences.alarmRequestCode.first()
+    suspend fun getTrialId() = preferences.trialId.first()
+    suspend fun updateTrialId(value: Long?) = preferences.updateTrialId(value)
 
     suspend fun updateAutoBackup(enabled: Boolean) {
         ensureSettingsExists()
         settingsDao.updateAutoBackup(enabled)
     }
 
-    suspend fun updateBackupPath(path: String) {
-        ensureSettingsExists()
-        settingsDao.updateBackupPath(path)
-    }
-
-    // 学习提醒相关更新方法
-    suspend fun updateReminderTimeMillis(timeMillis: Long) {
-        preferences.updateReminderTimeMillis(timeMillis)
-        ensureSettingsExists()
-        settingsDao.updateReminderTime(timeMillis)
-    }
-
-    suspend fun updateReminderType(type: String) {
-        preferences.updateReminderType(type)
-        ensureSettingsExists()
-        settingsDao.updateReminderType(type)
-    }
-
-    suspend fun updateCalendarEventId(eventId: Long?) {
-        preferences.updateCalendarEventId(eventId)
-        ensureSettingsExists()
-        settingsDao.updateCalendarEventId(eventId)
-    }
-
-    suspend fun updateAlarmRequestCode(requestCode: Int?) {
-        preferences.updateAlarmRequestCode(requestCode)
-        ensureSettingsExists()
-        settingsDao.updateAlarmRequestCode(requestCode)
-    }
-
-    suspend fun getCalendarEventId(): Long? {
-        return settingsDao.getCalendarEventId()
-    }
-
-    suspend fun getAlarmRequestCode(): Int? {
-        return settingsDao.getAlarmRequestCode()
-    }
-
-    suspend fun saveSettings(settings: SettingsEntity) {
-        settingsDao.saveSettings(settings)
-    }
-
-    private suspend fun ensureSettingsExists() {
-        // 静默插入，如果已存在则不会覆盖（因为使用 REPLACE 策略）
-        try {
-            settingsDao.saveSettings(SettingsEntity())
-        } catch (e: Exception) {
-            // 忽略错误，可能已经存在
-        }
-    }
+    suspend fun ensureSettingsExists() = settingsDao.insertIfAbsent(SettingsEntity())
 }
-

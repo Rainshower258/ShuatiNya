@@ -33,7 +33,14 @@ data class Question(
     val intervalDays: Int = 0,
     val repetition: Int = 0,
     val firstLearnDate: Long = 0L,
-    val reviewStage: Int = 0
+    val reviewStage: Int = 0,
+    val externalId: String? = null,
+    val contentRevision: Int = 1,
+    val origin: String = "legacy",
+    val explanation: String = "",
+    val sourceJson: String = "[]",
+    val auditJson: String = "{}",
+    val status: String = "ready",
 )
 
 /**
@@ -41,9 +48,9 @@ data class Question(
  */
 data class QuestionStudyState(
     val question: Question,
-    var isCorrect: Boolean? = null,
-    var userAnswer: String? = null,
-    var isCompleted: Boolean = false
+    val isCorrect: Boolean? = null,
+    val userAnswer: String? = null,
+    val isCompleted: Boolean = false
 )
 
 /**

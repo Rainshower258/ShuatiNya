@@ -27,10 +27,10 @@ import com.example.english.data.model.QuestionType
 import com.example.english.data.service.QuestionPracticeService
 
 @Composable
-fun QuestionPracticeScreen(navController: NavController, deckId: Long, plannedCount: Int) {
+fun QuestionPracticeScreen(navController: NavController, deckId: Long, plannedCount: Int, mistakesOnly: Boolean = false, importedIds: List<Long>? = null) {
     val app = LocalContext.current.applicationContext as EnglishApp
     val vm: QuestionPracticeViewModel = viewModel(factory = remember {
-        QuestionPracticeViewModelFactory(QuestionPracticeService(app.database.questionDao()))
+        QuestionPracticeViewModelFactory(app.services.practice())
     })
     val questions by vm.questions.collectAsState()
     val index by vm.currentIndex.collectAsState()
@@ -39,7 +39,7 @@ fun QuestionPracticeScreen(navController: NavController, deckId: Long, plannedCo
     val saving by vm.saving.collectAsState()
     val error by vm.error.collectAsState()
     val back: () -> Unit = { navController.navigateUp() }
-    LaunchedEffect(deckId, plannedCount) { vm.startPractice(deckId, plannedCount) }
+    LaunchedEffect(deckId, plannedCount) { vm.startPractice(deckId, plannedCount, mistakesOnly, importedIds) }
     val item = questions.getOrNull(index)
     when {
         loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -54,7 +54,7 @@ fun QuestionPracticeScreen(navController: NavController, deckId: Long, plannedCo
             var draft by rememberSaveable(q.id) { mutableStateOf("") }
             val answer = item.userAnswer ?: draft
             val colors = MaterialTheme.colorScheme
-            PracticeLayout("刷题", back, q.id, "${index+1} / ${questions.size}", buttons = {
+            PracticeLayout(if (mistakesOnly) "错题重练" else "刷题", back, q.id, "${index+1} / ${questions.size}", buttons = {
                 if (index > 0) {
                     OutlinedButton(onClick = vm::moveToPrevious, enabled = !saving,
                         modifier = Modifier.weight(1f).heightIn(min = 54.dp), shape = tileShape,
@@ -99,6 +99,9 @@ fun QuestionPracticeScreen(navController: NavController, deckId: Long, plannedCo
                 if (error.isNotEmpty()) Text(error, color = colors.error)
                 if (submitted) {
                     val right = item.isCorrect == true
+                    if (q.explanation.isNotBlank()) Text("解析  " + q.explanation)
+                    val quote = runCatching { org.json.JSONArray(q.sourceJson).optJSONObject(0)?.optString("quote") }.getOrNull()
+                    if (!quote.isNullOrBlank()) Text("原文  $quote", color = colors.onSurfaceVariant)
                     Text(if (right) "回答正确" else "答错了，正确答案是「${q.correctAnswer.displayAnswer()}」",
                         color = if (right) colors.tertiary else colors.error,
                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

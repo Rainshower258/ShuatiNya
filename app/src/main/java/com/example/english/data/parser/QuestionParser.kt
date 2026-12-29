@@ -100,71 +100,50 @@ class QuestionParser {
         }
     }
 
-    /**
-     * 解析文本为题目列表
-     */
-    fun parseText(text: String, deckId: Long): List<Question> {
+    data class ParseResult(val questions: List<Question>, val errors: List<String>)
+
+    fun parseText(text: String, deckId: Long): List<Question> = parseDetailed(text, deckId).questions
+
+    fun parseDetailed(text: String, deckId: Long): ParseResult {
         val questions = mutableListOf<Question>()
-
-        // 使用标记格式解析
-        val pattern = """<Q>(.*?)</Q>""".toRegex(RegexOption.DOT_MATCHES_ALL)
-        val matches = pattern.findAll(text)
-
-        for (match in matches) {
-            val block = match.groupValues[1].trim()
-            val question = parseQuestionBlock(block, deckId)
-            if (question != null) {
-                questions.add(question)
-            }
-        }
-
-        return questions
-    }
-
-    /**
-     * 解析单个题目块
-     */
-    private fun parseQuestionBlock(block: String, deckId: Long): Question? {
-        try {
-            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val dataMap = mutableMapOf<String, String>()
-
-            for (line in lines) {
-                when {
-                    line.startsWith("题型：") -> dataMap["type"] = line.substringAfter("题型：").trim()
-                    line.startsWith("题目：") -> dataMap["question"] = line.substringAfter("题目：").trim()
-                    line.startsWith("选项A：") -> dataMap["optionA"] = line.substringAfter("选项A：").trim()
-                    line.startsWith("选项B：") -> dataMap["optionB"] = line.substringAfter("选项B：").trim()
-                    line.startsWith("选项C：") -> dataMap["optionC"] = line.substringAfter("选项C：").trim()
-                    line.startsWith("选项D：") -> dataMap["optionD"] = line.substringAfter("选项D：").trim()
-                    line.startsWith("正确答案：") -> dataMap["answer"] = line.substringAfter("正确答案：").trim()
+        val errors = mutableListOf<String>()
+        val matches = "<Q>(.*?)</Q>".toRegex(RegexOption.DOT_MATCHES_ALL).findAll(text).toList()
+        if (matches.isEmpty()) errors.add("没有找到完整的<Q>题目块")
+        if ("<Q>".toRegex().findAll(text).count() != matches.size || "</Q>".toRegex().findAll(text).count() != matches.size)
+            errors.add("存在未闭合或多余的题目标记")
+        for ((index, match) in matches.withIndex()) {
+            try {
+                val fields = linkedMapOf<String,String>()
+                var active: String? = null
+                for (line in match.groupValues[1].trim().lines()) {
+                    val field = "^(题型|题目|选项[A-Z]|正确答案|解析)[:：](.*)$".toRegex().matchEntire(line.trim())
+                    if (field != null) {
+                        active = field.groupValues[1]
+                        require(!fields.containsKey(active)) { "重复字段：$active" }
+                        fields[active] = field.groupValues[2].trim()
+                    } else if (active != null) fields[active] = fields[active] + "\n" + line
                 }
-            }
-
-            val typeStr = dataMap["type"] ?: return null
-            val questionText = dataMap["question"] ?: return null
-            val answer = dataMap["answer"] ?: return null
-
-            val questionType = when (typeStr) {
-                "单选", "single" -> QuestionType.SINGLE_CHOICE
-                "多选", "multiple" -> QuestionType.MULTIPLE_CHOICE
-                "判断", "truefalse", "true/false" -> QuestionType.TRUE_FALSE
-                else -> return null
-            }
-
-            return Question(
-                deckId = deckId,
-                questionType = questionType,
-                questionText = questionText,
-                optionA = dataMap["optionA"],
-                optionB = dataMap["optionB"],
-                optionC = dataMap["optionC"],
-                optionD = dataMap["optionD"],
-                correctAnswer = answer
-            )
-        } catch (e: Exception) {
-            return null
+                val kind = when (fields["题型"]) {
+                    "单选", "single" -> QuestionType.SINGLE_CHOICE
+                    "多选", "multiple" -> QuestionType.MULTIPLE_CHOICE
+                    "判断", "truefalse", "true/false" -> QuestionType.TRUE_FALSE
+                    else -> error("未知题型")
+                }
+                val stem = fields["题目"]?.trim().orEmpty()
+                require(stem.isNotBlank()) { "题干缺失" }
+                val rawAnswer = fields["正确答案"]?.trim().orEmpty()
+                require(rawAnswer.isNotBlank()) { "答案缺失" }
+                require(fields.keys.none { it.startsWith("选项") && it !in listOf("选项A","选项B","选项C","选项D") }) { "不支持四个以上选项" }
+                val question = Question(
+                    deckId = deckId, questionType = kind, questionText = stem,
+                    optionA = fields["选项A"], optionB = fields["选项B"],
+                    optionC = fields["选项C"], optionD = fields["选项D"],
+                    correctAnswer = rawAnswer, explanation = fields["解析"].orEmpty()
+                )
+                questions.add(QuestionRules.normalize(question))
+            } catch(e: IllegalArgumentException) { errors.add("第${index+1}题：${e.message}")
+            } catch(e: IllegalStateException) { errors.add("第${index+1}题：${e.message}") }
         }
+        return ParseResult(questions, errors)
     }
 }
-

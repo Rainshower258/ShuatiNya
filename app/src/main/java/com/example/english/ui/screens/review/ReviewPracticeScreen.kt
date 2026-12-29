@@ -26,23 +26,24 @@ import com.example.english.data.model.ReviewWordState
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReviewPracticeScreen(
-    navController: NavController
+    navController: NavController, deckId: Long? = null
 ) {
     val application = LocalContext.current.applicationContext as EnglishApp
-    val database = remember { application.database }
 
     val viewModel: ReviewPracticeViewModel = viewModel(
-        factory = remember { ReviewPracticeViewModelFactory(database.wordDao()) }
+        factory = remember { application.services.practiceReviewFactory() }
     )
 
-    val reviewWords by viewModel.reviewWords.collectAsState()
-    val currentWordIndex by viewModel.currentWordIndex.collectAsState()
-    val choices by viewModel.choices.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val showAnswer by viewModel.showAnswer.collectAsState()
+    val round by viewModel.state.collectAsState()
+    val reviewWords = round.words
+    val currentWordIndex = round.index
+    val choices = round.choices
+    val isLoading = round.busy
+    val showAnswer = round.showAnswer
+    androidx.activity.compose.BackHandler(enabled = round.busy) {}
 
     LaunchedEffect(Unit) {
-        viewModel.startReview()
+        viewModel.startReview(deckId)
     }
 
     Scaffold(
@@ -52,7 +53,7 @@ fun ReviewPracticeScreen(
                     Column {
                         Text("复习练习", fontSize = 18.sp)
                         if (reviewWords.isNotEmpty()) {
-                            val (current, total) = viewModel.getProgress()
+                            val (current, total) = (currentWordIndex + 1) to reviewWords.size
                             Text(
                                 "进度: $current/$total",
                                 fontSize = 12.sp,
@@ -62,7 +63,7 @@ fun ReviewPracticeScreen(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
+                    IconButton(enabled = !round.busy, onClick = { navController.navigateUp() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
                 }
@@ -80,6 +81,12 @@ fun ReviewPracticeScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
+                round.error != null -> {
+                    Column(Modifier.align(Alignment.Center)) {
+                        Text(round.error.orEmpty())
+                        TextButton(onClick = { navController.navigateUp() }) { Text("返回") }
+                    }
+                }
                 reviewWords.isEmpty() -> {
                     EmptyReviewContent(
                         onFinish = { navController.navigateUp() },
@@ -96,7 +103,7 @@ fun ReviewPracticeScreen(
                             viewModel.handleChoice(choice)
                         },
                         onNextWord = {
-                            if (viewModel.isCompleted()) {
+                            if (viewModel.state.value.finished) {
                                 navController.navigateUp()
                             } else {
                                 viewModel.moveToNextWord()

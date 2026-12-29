@@ -18,11 +18,14 @@ interface StudySessionDao {
     @Update
     suspend fun updateSession(session: StudySessionEntity)
 
-    @Query("UPDATE study_sessions SET completed_count = :completedCount, correct_count = :correctCount WHERE id = :sessionId")
-    suspend fun updateSessionProgress(sessionId: Long, completedCount: Int, correctCount: Int)
+    @Query("UPDATE study_sessions SET completed_count = :completedCount, correct_count = :correctCount WHERE id = :sessionId AND is_completed=0")
+    suspend fun updateSessionProgress(sessionId: Long, completedCount: Int, correctCount: Int): Int
 
-    @Query("UPDATE study_sessions SET is_completed = 1, end_time = :endTime WHERE id = :sessionId")
-    suspend fun completeSession(sessionId: Long, endTime: Long)
+    @Query("UPDATE study_sessions SET retry_count = retry_count + 1, retry_correct = retry_correct + :delta WHERE id = :id AND is_completed=0")
+    suspend fun recordRetry(id: Long, delta: Int): Int
+
+    @Query("UPDATE study_sessions SET is_completed = 1, end_time = :endTime WHERE id = :sessionId AND is_completed=0")
+    suspend fun completeSession(sessionId: Long, endTime: Long): Int
 
     // === 复习中心新增功能 ===
 

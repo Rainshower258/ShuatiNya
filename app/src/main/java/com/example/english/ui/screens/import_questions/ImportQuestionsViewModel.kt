@@ -45,10 +45,7 @@ class ImportQuestionsViewModel(
                 val result = questionRepository.importQuestionsFromText(text, deckId)
                 _importResult.value = result
 
-                // 更新题库的题目数量
-                if (result.successCount > 0) {
-                    updateDeckQuestionCount(deckId)
-                }
+                _deck.value = deckRepository.getDeckById(deckId)
             } catch (e: Exception) {
                 _importResult.value = ImportResult(
                     successCount = 0,
@@ -61,19 +58,7 @@ class ImportQuestionsViewModel(
         }
     }
 
-    private suspend fun updateDeckQuestionCount(deckId: Long) {
-        try {
-            val stats = questionRepository.getQuestionStats(deckId)
-            val deck = _deck.value
-            if (deck != null) {
-                val updatedDeck = deck.copy(wordCount = stats.totalQuestions)
-                deckRepository.updateDeck(updatedDeck)
-                _deck.value = updatedDeck
-            }
-        } catch (e: Exception) {
-            // 忽略错误
-        }
-    }
+
 }
 
 class ImportQuestionsViewModelFactory(

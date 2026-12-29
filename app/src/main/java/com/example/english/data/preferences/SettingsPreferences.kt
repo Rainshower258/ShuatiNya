@@ -1,6 +1,7 @@
 package com.example.english.data.preferences
 
 import android.content.Context
+import com.example.english.service.ReminderPlan
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -30,6 +31,7 @@ class SettingsPreferences(private val context: Context) {
         val STUDY_REMINDER_ENABLED = booleanPreferencesKey("study_reminder_enabled")
         val REMINDER_TIME_MILLIS = longPreferencesKey("reminder_time_millis")
         val REMINDER_TYPE = stringPreferencesKey("reminder_type")
+        val TRIAL_ID = longPreferencesKey("trial_calendar_id")
         val CALENDAR_EVENT_ID = longPreferencesKey("calendar_event_id")
         val ALARM_REQUEST_CODE = intPreferencesKey("alarm_request_code")
     }
@@ -95,6 +97,23 @@ class SettingsPreferences(private val context: Context) {
         }
     }
 
+    val plan = context.dataStore.data.map { prefs ->
+        ReminderPlan(
+            prefs[STUDY_REMINDER_ENABLED] ?: false, prefs[REMINDER_TYPE] ?: "NOTIFICATION",
+            prefs[REMINDER_TIME_MILLIS] ?: 0L, prefs[CALENDAR_EVENT_ID], prefs[ALARM_REQUEST_CODE]
+        )
+    }
+
+    suspend fun commitReminder(plan: ReminderPlan) {
+        context.dataStore.edit { prefs ->
+            prefs[STUDY_REMINDER_ENABLED] = plan.enabled
+            prefs[REMINDER_TYPE] = plan.channel
+            prefs[REMINDER_TIME_MILLIS] = plan.time
+            if (plan.event == null) prefs.remove(CALENDAR_EVENT_ID) else prefs[CALENDAR_EVENT_ID] = plan.event
+            if (plan.alarm == null) prefs.remove(ALARM_REQUEST_CODE) else prefs[ALARM_REQUEST_CODE] = plan.alarm
+        }
+    }
+
     // 学习提醒相关更新方法
     suspend fun updateStudyReminderEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
@@ -112,6 +131,14 @@ class SettingsPreferences(private val context: Context) {
         context.dataStore.edit { preferences ->
             preferences[REMINDER_TYPE] = type
         }
+    }
+
+    val calendarEventId = context.dataStore.data.map { it[CALENDAR_EVENT_ID] }
+    val alarmRequestCode = context.dataStore.data.map { it[ALARM_REQUEST_CODE] }
+    val trialId = context.dataStore.data.map { it[TRIAL_ID] }
+
+    suspend fun updateTrialId(id: Long?) {
+        context.dataStore.edit { if (id == null) it.remove(TRIAL_ID) else it[TRIAL_ID] = id }
     }
 
     suspend fun updateCalendarEventId(eventId: Long?) {

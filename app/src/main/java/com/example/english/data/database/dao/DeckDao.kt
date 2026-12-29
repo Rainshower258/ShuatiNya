@@ -21,6 +21,22 @@ interface DeckDao {
     @Update
     suspend fun updateDeck(deck: DeckEntity)
 
+    @Query("DELETE FROM question_attempts WHERE question_id IN (SELECT id FROM questions WHERE deck_id=:id)")
+    suspend fun deleteAttempts(id: Long)
+
+    @Query("DELETE FROM study_sessions WHERE deck_id=:id")
+    suspend fun deleteSessions(id: Long)
+
+    @Query("SELECT external_id FROM questions WHERE deck_id=:id AND external_id IS NOT NULL")
+    suspend fun questionKeys(id: Long): List<String>
+
+    @Transaction
+    suspend fun purge(deck: DeckEntity) {
+        deleteAttempts(deck.id)
+        deleteSessions(deck.id)
+        deleteDeck(deck) // words and questions cascade
+    }
+
     @Delete
     suspend fun deleteDeck(deck: DeckEntity)
 

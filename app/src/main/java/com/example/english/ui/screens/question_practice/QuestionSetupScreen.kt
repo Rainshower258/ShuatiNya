@@ -23,8 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.english.EnglishApp
-import com.example.english.data.repository.DeckRepository
-import com.example.english.data.repository.QuestionRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,20 +33,29 @@ fun QuestionSetupScreen(
     val application = LocalContext.current.applicationContext as EnglishApp
 
     // 使用 remember 缓存 Repository，避免重组时重复创建
-    val (deckRepository, questionRepository) = remember {
-        val database = application.database
-        Pair(
-            DeckRepository(database.deckDao(), database.wordDao()),
-            QuestionRepository(database.questionDao())
-        )
-    }
+    val deckRepository = application.services.decks
+    val questionRepository = application.services.questions
 
     val viewModel: QuestionSetupViewModel = viewModel(
         factory = remember { QuestionSetupViewModelFactory(deckRepository, questionRepository) }
     )
 
+    val missed by remember(deckId) { application.services.questions.latestMistakes(deckId) }.collectAsState(initial=emptyList())
     val deck by viewModel.deck.collectAsState()
     val questionCount by viewModel.questionCount.collectAsState()
+    LaunchedEffect(deckId) { viewModel.loadDeck(deckId) }
+    DeckSessionSetup(navController, deckId, deck, questionCount, missed = missed.size)
+}
+
+@Composable
+internal fun DeckSessionSetup(
+    navController: NavController,
+    deckId: Long,
+    deck: com.example.english.data.model.Deck?,
+    questionCount: Int,
+    missed: Int = 0,
+    words: Boolean = false
+) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     var choice by rememberSaveable(deckId) { mutableIntStateOf(10) }
@@ -56,12 +63,14 @@ fun QuestionSetupScreen(
     val takingAll = choice == 0 || choice >= questionCount
     val count = practiceCount(choice, custom, questionCount)
     val valid = count > 0
-    LaunchedEffect(deckId) { viewModel.loadDeck(deckId) }
+    val label = if (words) "开始学习" else "开始刷题"
+    val unit = if (words) "个词" else "题"
+    val route = if (words) "study" else "question_practice"
 
-    PracticeLayout("开始刷题", { navController.navigateUp() }, deckId, buttons = {
-        PracticeAction(if (questionCount == 0) "暂无题目" else if (valid) "开始刷题  ·  ${count} 题" else "开始刷题", valid) {
+    PracticeLayout(label, { navController.navigateUp() }, deckId, buttons = {
+        PracticeAction(if (questionCount == 0) "暂无内容" else if (valid) "$label  ·  $count $unit" else label, valid) {
             focus.clearFocus()
-            navController.navigate("question_practice/$deckId/$count") { launchSingleTop = true }
+            navController.navigate("$route/$deckId/$count") { launchSingleTop = true }
         }
     }) {
         Surface(color = colors.primaryContainer, shape = tileShape) {
@@ -69,16 +78,21 @@ fun QuestionSetupScreen(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(deck?.name ?: "正在读取题库…", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("共 $questionCount 道题", style = MaterialTheme.typography.bodyLarge)
+                    Text("共 $questionCount $unit", style = MaterialTheme.typography.bodyLarge)
                 }
                 ReadingCat()
             }
         }
         deck?.description?.takeIf { it.isNotBlank() }?.let { Text(it, color = colors.onSurfaceVariant) }
         if (questionCount == 0) {
-            Text("请先在题库中导入题目。")
+            Text(if(words) "请先导入单词。" else "请先在题库中导入题目。")
         } else {
-            Text("今日刷题数量", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (missed > 0) {
+                OutlinedButton(modifier=Modifier.fillMaxWidth(),onClick={ navController.navigate("retry/$deckId") }) {
+                    Text("错题重练 · $missed 题")
+                }
+            }
+            Text(if(words) "今日学习数量" else "今日刷题数量", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val choices = listOf(5, 10, 15, 20, 25, 30).filter { it < questionCount } + 0
                 for (row in choices.chunked(3)) {
@@ -96,7 +110,7 @@ fun QuestionSetupScreen(
                                     custom = ""
                                     choice = n
                                 }).padding(10.dp), contentAlignment = Alignment.Center) {
-                                    Text(if (n == 0) "全部" else "$n 题", textAlign = TextAlign.Center,
+                                    Text(if (n == 0) "全部" else "$n $unit", textAlign = TextAlign.Center,
                                         style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 }
                             }
@@ -112,7 +126,7 @@ fun QuestionSetupScreen(
                         }
                     },
                     label = { Text("自定义") }, placeholder = { Text("1 至 $questionCount") },
-                    suffix = { Text("题") }, singleLine = true,
+                    suffix = { Text(unit) }, singleLine = true,
                     isError = choice == -1 && custom.isNotEmpty() && !valid,
                     modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) choice = -1 },
                     shape = tileShape,
@@ -121,7 +135,7 @@ fun QuestionSetupScreen(
                 )
                 if (choice == -1 && !valid) Text("请输入 1 至 $questionCount 的整数", color = colors.error)
             }
-            Text("优先练习到期的复习题，其余随机抽取。提交后自动记录答题结果。",
+            Text(if(words) "先复习到期词，再学新词。不足时补充已学词，已掌握的词排在最后。" else "优先练习到期的复习题，其余随机抽取。提交后自动记录答题结果。",
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
